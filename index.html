@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BroHome</title>
+    <link rel="icon" type="image/webp" href="icons/icon.webp">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="background-overlay"></div>
+
+    <main class="container">
+        <!-- Clock & Date -->
+        <header class="header">
+            <h1 class="clock" id="clock">--:--</h1>
+            <p class="date" id="date">Loading...</p>
+        </header>
+
+        <!-- Search Bar -->
+        <div class="search-wrapper">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="searchInput" class="search-input" placeholder="Search bookmarks (Press '/' to focus)..." aria-label="Search bookmarks" autocomplete="off" spellcheck="false">
+        </div>
+
+        <!-- Section Title & Actions -->
+        <div class="section-header">
+            <span class="section-title">Homepage</span>
+            <div class="section-actions">
+                <button id="toggleViewBtn" class="action-btn" title="Toggle view">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="14" width="7" height="7"></rect>
+                        <rect x="3" y="14" width="7" height="7"></rect>
+                    </svg>
+                    <span id="toggleViewText">Show all</span>
+                </button>
+                <button id="refreshBtn" class="refresh-btn" title="Refresh bookmarks from Raindrop">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                    </svg>
+                    Sync
+                </button>
+            </div>
+        </div>
+
+        <!-- Bookmarks Container -->
+        <div id="bookmarkContainer" class="bookmark-container"></div>
+    </main>
+
+    <!-- Floating Controls: Background Switcher & Settings -->
+    <div class="floating-controls">
+        <button id="prevBgBtn" class="control-btn" title="Previous background">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+        </button>
+        <button id="nextBgBtn" class="control-btn" title="Next background">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+        </button>
+        <button id="settingsFab" class="control-btn settings-btn" title="Raindrop Settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-content">
+            <h2 class="modal-title" id="modalTitle">BroHome Settings</h2>
+            <p class="modal-desc">
+                Customize your home tab appearance and connect Raindrop.io.
+            </p>
+
+            <div class="form-group">
+                <label for="glassToneSelect" class="form-label">Glass Tone</label>
+                <select id="glassToneSelect" class="form-input">
+                    <option value="dark">Dark Glass (Frosted Midnight)</option>
+                    <option value="light">Light Glass (Frosted Day)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="timeFormatSelect" class="form-label">Time Format</label>
+                <select id="timeFormatSelect" class="form-input">
+                    <option value="24">24-Hour (14:30)</option>
+                    <option value="12">12-Hour (2:30 PM)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="tokenInput" class="form-label">Raindrop Personal Test Token</label>
+                <input type="password" id="tokenInput" class="form-input" placeholder="Paste your token here">
+                <span style="font-size: 0.78rem; opacity: 0.7; margin-top: 4px;">
+                    Generate under <a href="https://app.raindrop.io/settings/integrations" target="_blank">Raindrop Settings &rarr; Integrations &rarr; For Developers</a>.
+                </span>
+            </div>
+
+            <div class="modal-actions">
+                <button id="disconnectBtn" class="btn-danger" style="display: none;">Disconnect Raindrop</button>
+                <div class="modal-actions-right">
+                    <button id="modalCloseBtn" class="btn-secondary">Cancel</button>
+                    <button id="modalSaveBtn" class="btn-primary">Save Preferences</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
