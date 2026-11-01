@@ -1,0 +1,71 @@
+# BroHome
+
+A fast, aesthetic new tab page powered by your **Raindrop.io** bookmarks with dynamic wallpapers, glassmorphism themes, and instant keyboard navigation.
+
+---
+
+## Features
+
+- 🏠 **Curated Homepage**: Opens directly to bookmarks tagged with `#homepage`.
+- 📁 **Grouped Collections**: Toggle "Show all" to see your full library grouped neatly by Raindrop collection.
+- ⚡ **Zero-Latency Search**: 100% local, in-memory instant search across all your bookmarks with Google search fallback.
+- 🖼️ **Full-Width Preview Banners**: Displays bookmark cover images with deterministic domain-gradient and high-res icon fallbacks (no broken images).
+- ⌨️ **Keyboard Navigation**: Press `/` to search, use `↓` / `↑` to navigate cards, and `Enter` to open.
+- 🎨 **Wallpaper Switcher**: Cycle through wallpapers with the bottom-right chevron controls (persists across tabs).
+- 🌓 **Dark & Light Glass Tone**: Switch between Frosted Midnight and Frosted Day themes in settings.
+- ⏰ **Clock & Date**: Live digital clock with configurable 24-hour and 12-hour (AM/PM) modes.
+
+---
+
+## Installation Guide
+
+BroHome runs on any Chromium-based browser (**Helium**, **Google Chrome**, **Brave**, **Microsoft Edge**, **Arc**, etc.).
+
+### Step 1: Clone or Download
+
+Clone this repository to a permanent location on your computer:
+
+```bash
+git clone https://github.com/<your-username>/BroHome.git
+```
+
+> **Note:** Keep this folder in a place you won't accidentally delete or move (e.g. `Documents/Projects/BroHome`).
+
+---
+
+### Step 2: Load into Your Browser
+
+1. Open your browser's extensions page:
+   - **Helium / Chrome**: `chrome://extensions` (or `helium://extensions`)
+   - **Brave**: `brave://extensions`
+   - **Edge**: `edge://extensions`
+   - **Arc**: `arc://extensions`
+2. Turn on the **Developer mode** toggle (usually in the top-right corner).
+3. Click the **Load unpacked** button.
+4. Select the `BroHome` folder.
+5. Open a new tab (`Ctrl + T` / `Cmd + T`).
+
+---
+
+### Step 3: Connect Raindrop.io
+
+1. Open your [Raindrop.io Settings &rarr; Integrations](https://app.raindrop.io/settings/integrations).
+2. Under **For Developers**, click **Create New App** (e.g. name it `BroHome`).
+3. Click **Create Test Token** and copy the generated token.
+4. On your BroHome new tab page, click the **Settings** gear icon in the bottom-right corner.
+5. Paste your token and click **Save Preferences**.
+6. Tag your favorite bookmarks in Raindrop with `homepage` to display them on your home screen!
+
+---
+
+## Updating in the Future
+
+Whenever you update or push changes to GitHub, updating your browser is effortless:
+
+```bash
+cd path/to/BroHome
+git pull
+```
+
+Then go to `chrome://extensions` and click the **Reload** (circular arrow) button on the BroHome card. All your settings and bookmarks stay preserved!
+

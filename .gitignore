@@ -1,0 +1,14 @@
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Packed extensions & keys
+*.crx
+*.pem
+*.zip
+
+# Local test scratch
+temp*
+*.log
+
