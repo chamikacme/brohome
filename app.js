@@ -1,4 +1,4 @@
-// BroHome - Optimized Raindrop.io Homepage, Grouped Collections, Keyboard Nav & Web Search
+// BroHome - Optimized Raindrop.io Homepage, Grouped Collections, Keyboard Nav, Custom Tags & Web Search
 
 const STORAGE_KEYS = {
     TOKEN: 'raindrop_token',
@@ -8,7 +8,8 @@ const STORAGE_KEYS = {
     CACHE_TIME: 'raindrop_cache_time',
     BG_INDEX: 'current_bg_index',
     GLASS_THEME: 'glass_theme',
-    TIME_FORMAT: 'time_format'
+    TIME_FORMAT: 'time_format',
+    HOMEPAGE_TAGS: 'homepage_tags'
 };
 
 const BACKGROUNDS = [
@@ -27,6 +28,8 @@ let viewMode = 'homepage'; // 'homepage' | 'all'
 let currentBgIndex = 0;
 let glassTone = 'dark'; // 'dark' | 'light'
 let timeFormat = '24'; // '24' | '12'
+let homepageTags = ['homepage'];
+let pendingHomepageTags = new Set(['homepage']);
 let keyboardSelectedIndex = -1;
 let lastDateString = '';
 
@@ -49,6 +52,9 @@ const disconnectBtn = document.getElementById('disconnectBtn');
 const tokenInput = document.getElementById('tokenInput');
 const glassToneSelect = document.getElementById('glassToneSelect');
 const timeFormatSelect = document.getElementById('timeFormatSelect');
+const tagChipsContainer = document.getElementById('tagChipsContainer');
+const customTagInput = document.getElementById('customTagInput');
+const addCustomTagBtn = document.getElementById('addCustomTagBtn');
 
 // 1. Clock & Date (Optimized to avoid unnecessary DOM mutations)
 function updateClock() {
@@ -155,15 +161,42 @@ async function fetchCollections(token) {
     }
 }
 
-async function fetchHomepageTaggedBookmarks(token) {
+async function fetchRaindropTags(token) {
+    if (!token) return [];
     try {
-        const url = `https://api.raindrop.io/rest/v1/raindrops/0?search=${encodeURIComponent('#homepage')}&perpage=50&sort=-created`;
-        const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+        const res = await fetch('https://api.raindrop.io/rest/v1/tags', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
         if (!res.ok) return [];
         const data = await res.json();
         return data.items || [];
     } catch (e) {
-        console.error('Failed to fetch #homepage bookmarks:', e);
+        console.error('Failed to fetch tags:', e);
+        return [];
+    }
+}
+
+async function fetchHomepageTaggedBookmarks(token, tags = homepageTags) {
+    const targetTags = (tags && tags.length > 0) ? tags : ['homepage'];
+    try {
+        const results = await Promise.allSettled(
+            targetTags.map(tag => {
+                const cleanTag = tag.trim().replace(/^#/, '');
+                const url = `https://api.raindrop.io/rest/v1/raindrops/0?search=${encodeURIComponent('#' + cleanTag)}&perpage=50&sort=-created`;
+                return fetch(url, { headers: { 'Authorization': `Bearer ${token}` } })
+                    .then(r => r.ok ? r.json() : { items: [] });
+            })
+        );
+
+        const items = [];
+        results.forEach(r => {
+            if (r.status === 'fulfilled' && r.value.items) {
+                items.push(...r.value.items);
+            }
+        });
+        return items;
+    } catch (e) {
+        console.error('Failed to fetch tagged bookmarks:', e);
         return [];
     }
 }
@@ -187,7 +220,9 @@ async function fetchAllLibraryBookmarks(token) {
 // 5. Bookmark Helpers & Card Creation
 function isHomepageBookmark(item) {
     if (!item || !item.tags || !Array.isArray(item.tags)) return false;
-    return item.tags.some(t => typeof t === 'string' && t.trim().toLowerCase() === 'homepage');
+    const active = (homepageTags && homepageTags.length > 0) ? homepageTags : ['homepage'];
+    const lowerActive = active.map(t => t.trim().toLowerCase());
+    return item.tags.some(t => typeof t === 'string' && lowerActive.includes(t.trim().toLowerCase()));
 }
 
 function getCleanDomain(domain, link) {
@@ -349,10 +384,14 @@ function renderHomepageView() {
     bookmarkContainer.innerHTML = '';
 
     if (!homepageBookmarks || homepageBookmarks.length === 0) {
+        const tagLabels = (homepageTags && homepageTags.length > 0) ? homepageTags : ['homepage'];
+        const formattedTags = tagLabels.map(t => `#${escapeHtml(t)}`).join(', ');
+        const boldTags = tagLabels.map(t => `<strong>${escapeHtml(t)}</strong>`).join(' or ');
+
         bookmarkContainer.innerHTML = `
             <div class="empty-state">
-                <h3>No Bookmarks Tagged #homepage</h3>
-                <p>Tag any bookmark in Raindrop with <strong>homepage</strong> to display it here on your home screen.</p>
+                <h3>No Bookmarks Tagged ${formattedTags}</h3>
+                <p>Tag any bookmark in Raindrop with ${boldTags} to display it here on your home screen.</p>
             </div>
         `;
         return;
@@ -636,12 +675,136 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-// 10. Modal & Settings (Optimized to avoid unnecessary refetches)
+// 10. Tag Selector in Settings Modal
+function renderTagChips(tagsList) {
+    tagChipsContainer.innerHTML = '';
+    if (!tagsList || tagsList.length === 0) {
+        tagChipsContainer.innerHTML = '<div style="font-size: 0.8rem; opacity: 0.6; padding: 4px;">No tags found. Add one below!</div>';
+        return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    tagsList.forEach(tagObj => {
+        const chip = document.createElement('div');
+        const lowerName = tagObj.name.toLowerCase();
+        const isSelected = pendingHomepageTags.has(lowerName);
+
+        chip.className = `tag-chip ${isSelected ? 'active' : ''}`;
+        chip.innerHTML = `#${escapeHtml(tagObj.name)} ${tagObj.count > 0 ? `<span class="tag-chip-count">${tagObj.count}</span>` : ''}`;
+
+        chip.addEventListener('click', () => {
+            if (pendingHomepageTags.has(lowerName)) {
+                pendingHomepageTags.delete(lowerName);
+                chip.classList.remove('active');
+            } else {
+                pendingHomepageTags.add(lowerName);
+                chip.classList.add('active');
+            }
+        });
+
+        fragment.appendChild(chip);
+    });
+
+    tagChipsContainer.appendChild(fragment);
+}
+
+async function populateTagSelector(token) {
+    tagChipsContainer.innerHTML = '<div style="font-size: 0.8rem; opacity: 0.6; padding: 4px;">Loading tags...</div>';
+
+    // 1. Fetch tags from Raindrop API
+    const apiTags = await fetchRaindropTags(token);
+
+    // 2. Aggregate tags from API and local bookmarks
+    const tagMap = new Map();
+
+    apiTags.forEach(t => {
+        if (t && t._id) {
+            tagMap.set(t._id.toLowerCase(), { name: t._id, count: t.count || 0 });
+        }
+    });
+
+    allBookmarks.forEach(b => {
+        if (Array.isArray(b.tags)) {
+            b.tags.forEach(t => {
+                if (typeof t === 'string' && t.trim()) {
+                    const lower = t.trim().toLowerCase();
+                    if (!tagMap.has(lower)) {
+                        tagMap.set(lower, { name: t.trim(), count: 1 });
+                    }
+                }
+            });
+        }
+    });
+
+    // 3. Make sure any active/pending homepage tag is in the list
+    pendingHomepageTags.forEach(t => {
+        const lower = t.toLowerCase();
+        if (!tagMap.has(lower)) {
+            tagMap.set(lower, { name: t, count: 0 });
+        }
+    });
+
+    // Sort: active tags first, then by usage count descending
+    const sorted = Array.from(tagMap.values()).sort((a, b) => {
+        const aActive = pendingHomepageTags.has(a.name.toLowerCase()) ? 1 : 0;
+        const bActive = pendingHomepageTags.has(b.name.toLowerCase()) ? 1 : 0;
+        if (aActive !== bActive) return bActive - aActive;
+        return (b.count || 0) - (a.count || 0);
+    });
+
+    renderTagChips(sorted);
+}
+
+function handleAddCustomTag() {
+    if (!customTagInput) return;
+    const raw = customTagInput.value.trim().replace(/^#/, '');
+    if (!raw) return;
+    const lower = raw.toLowerCase();
+
+    pendingHomepageTags.add(lower);
+
+    // If chip already exists in DOM, just activate it
+    const existingChips = Array.from(tagChipsContainer.querySelectorAll('.tag-chip'));
+    const existing = existingChips.find(c => c.textContent.trim().toLowerCase().startsWith('#' + lower));
+
+    if (existing) {
+        existing.classList.add('active');
+        existing.scrollIntoView({ block: 'nearest' });
+    } else {
+        const chip = document.createElement('div');
+        chip.className = 'tag-chip active';
+        chip.textContent = `#${raw}`;
+        chip.addEventListener('click', () => {
+            if (pendingHomepageTags.has(lower)) {
+                pendingHomepageTags.delete(lower);
+                chip.classList.remove('active');
+            } else {
+                pendingHomepageTags.add(lower);
+                chip.classList.add('active');
+            }
+        });
+        tagChipsContainer.prepend(chip);
+        chip.scrollIntoView({ block: 'nearest' });
+    }
+
+    customTagInput.value = '';
+}
+
+addCustomTagBtn?.addEventListener('click', handleAddCustomTag);
+customTagInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAddCustomTag();
+    }
+});
+
+// 11. Modal & Settings (Optimized to avoid unnecessary refetches)
 async function openModal() {
     const data = await getStoredData([
         STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.GLASS_THEME,
-        STORAGE_KEYS.TIME_FORMAT
+        STORAGE_KEYS.TIME_FORMAT,
+        STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
     const token = data[STORAGE_KEYS.TOKEN] || '';
@@ -649,6 +812,16 @@ async function openModal() {
     glassToneSelect.value = data[STORAGE_KEYS.GLASS_THEME] || 'dark';
     timeFormatSelect.value = data[STORAGE_KEYS.TIME_FORMAT] || '24';
     disconnectBtn.style.display = token ? 'block' : 'none';
+
+    // Initialize tags
+    if (Array.isArray(data[STORAGE_KEYS.HOMEPAGE_TAGS]) && data[STORAGE_KEYS.HOMEPAGE_TAGS].length > 0) {
+        homepageTags = data[STORAGE_KEYS.HOMEPAGE_TAGS];
+    } else {
+        homepageTags = ['homepage'];
+    }
+    pendingHomepageTags = new Set(homepageTags.map(t => t.toLowerCase()));
+
+    populateTagSelector(token);
 
     modalBackdrop.classList.add('active');
     tokenInput.focus();
@@ -672,10 +845,18 @@ modalSaveBtn.addEventListener('click', async () => {
     setGlassTone(selectedTone);
     setTimeFormat(selectedFormat);
 
+    // Save selected homepage tags
+    const newTags = Array.from(pendingHomepageTags).filter(Boolean);
+    const finalTags = newTags.length > 0 ? newTags : ['homepage'];
+    const tagsChanged = JSON.stringify(finalTags) !== JSON.stringify(homepageTags);
+
+    homepageTags = finalTags;
+    await setStoredData({ [STORAGE_KEYS.HOMEPAGE_TAGS]: homepageTags });
+
     const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
     const oldToken = stored[STORAGE_KEYS.TOKEN] || '';
 
-    // Only refetch if the token is new or changed
+    // If token changed, refetch everything
     if (token && token !== oldToken) {
         modalSaveBtn.disabled = true;
         modalSaveBtn.textContent = 'Saving...';
@@ -684,7 +865,7 @@ modalSaveBtn.addEventListener('click', async () => {
             const [fetchedCols, fetchedAll, fetchedHome] = await Promise.all([
                 fetchCollections(token),
                 fetchAllLibraryBookmarks(token),
-                fetchHomepageTaggedBookmarks(token)
+                fetchHomepageTaggedBookmarks(token, homepageTags)
             ]);
 
             collections = fetchedCols;
@@ -713,6 +894,33 @@ modalSaveBtn.addEventListener('click', async () => {
             modalSaveBtn.disabled = false;
             modalSaveBtn.textContent = 'Save Preferences';
         }
+    } else if (tagsChanged) {
+        // Token didn't change, but tags did: re-filter immediately and pull any new tag bookmarks
+        homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+        updateSearchPool();
+        updateActiveView();
+
+        await setStoredData({ [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks });
+
+        if (token) {
+            fetchHomepageTaggedBookmarks(token, homepageTags).then(async (newTaggedItems) => {
+                if (newTaggedItems && newTaggedItems.length > 0) {
+                    const bookmarkMap = new Map();
+                    allBookmarks.forEach(item => bookmarkMap.set(item._id, item));
+                    newTaggedItems.forEach(item => bookmarkMap.set(item._id, item));
+                    allBookmarks = Array.from(bookmarkMap.values());
+                    homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+                    updateSearchPool();
+                    await setStoredData({
+                        [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
+                        [STORAGE_KEYS.ALL_CACHE]: allBookmarks
+                    });
+                    if (viewMode === 'homepage' && !searchInput.value) {
+                        renderHomepageView();
+                    }
+                }
+            });
+        }
     }
 
     closeModal();
@@ -725,12 +933,14 @@ disconnectBtn.addEventListener('click', async () => {
             STORAGE_KEYS.HOMEPAGE_CACHE,
             STORAGE_KEYS.ALL_CACHE,
             STORAGE_KEYS.COLLECTIONS_CACHE,
-            STORAGE_KEYS.CACHE_TIME
+            STORAGE_KEYS.CACHE_TIME,
+            STORAGE_KEYS.HOMEPAGE_TAGS
         ]);
         homepageBookmarks = [];
         allBookmarks = [];
         collections = [];
         searchPool = [];
+        homepageTags = ['homepage'];
         closeModal();
         showSetupState();
     }
@@ -752,7 +962,7 @@ refreshBtn.addEventListener('click', async () => {
         const [fetchedCols, fetchedAll, fetchedHome] = await Promise.all([
             fetchCollections(token),
             fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token)
+            fetchHomepageTaggedBookmarks(token, homepageTags)
         ]);
 
         collections = fetchedCols;
@@ -783,7 +993,7 @@ refreshBtn.addEventListener('click', async () => {
     }
 });
 
-// 11. Background Switcher
+// 12. Background Switcher
 function setBackground(index) {
     currentBgIndex = (index + BACKGROUNDS.length) % BACKGROUNDS.length;
     document.body.style.backgroundImage = `url('${BACKGROUNDS[currentBgIndex]}')`;
@@ -798,7 +1008,7 @@ nextBgBtn?.addEventListener('click', () => {
     setBackground(currentBgIndex + 1);
 });
 
-// 12. Initialize
+// 13. Initialize
 async function init() {
     const stored = await getStoredData([
         STORAGE_KEYS.TOKEN,
@@ -807,7 +1017,8 @@ async function init() {
         STORAGE_KEYS.COLLECTIONS_CACHE,
         STORAGE_KEYS.BG_INDEX,
         STORAGE_KEYS.GLASS_THEME,
-        STORAGE_KEYS.TIME_FORMAT
+        STORAGE_KEYS.TIME_FORMAT,
+        STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
     // Restore Theme & Time Format
@@ -821,6 +1032,13 @@ async function init() {
         timeFormat = stored[STORAGE_KEYS.TIME_FORMAT];
     }
     updateClock();
+
+    // Restore Homepage Tags
+    if (Array.isArray(stored[STORAGE_KEYS.HOMEPAGE_TAGS]) && stored[STORAGE_KEYS.HOMEPAGE_TAGS].length > 0) {
+        homepageTags = stored[STORAGE_KEYS.HOMEPAGE_TAGS];
+    } else {
+        homepageTags = ['homepage'];
+    }
 
     // Restore saved background
     if (typeof stored[STORAGE_KEYS.BG_INDEX] === 'number') {
@@ -860,7 +1078,7 @@ async function init() {
         const [fetchedCols, fetchedAll, fetchedHome] = await Promise.all([
             fetchCollections(token),
             fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token)
+            fetchHomepageTaggedBookmarks(token, homepageTags)
         ]);
 
         collections = fetchedCols;
