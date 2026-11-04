@@ -54,6 +54,11 @@
         <div id="bookmarkContainer" class="bookmark-container"></div>
     </main>
 
+    <!-- iOS Style Bottom Dock for #tools Bookmarks -->
+    <nav id="toolsDock" class="dock-container" aria-label="Tools Dock" style="display: none;">
+        <div class="dock-bar" id="dockItems"></div>
+    </nav>
+
     <!-- Floating Controls: Background Switcher & Settings -->
     <div class="floating-controls">
         <button id="prevBgBtn" class="control-btn" title="Previous background">
@@ -95,6 +100,15 @@
                 <select id="timeFormatSelect" class="form-input">
                     <option value="24">24-Hour (14:30)</option>
                     <option value="12">12-Hour (2:30 PM)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="dockPositionSelect" class="form-label">Tools Dock Position</label>
+                <select id="dockPositionSelect" class="form-input">
+                    <option value="bottom">Bottom (Default)</option>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
                 </select>
             </div>
 

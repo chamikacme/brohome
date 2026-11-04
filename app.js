@@ -4,12 +4,14 @@ const STORAGE_KEYS = {
     TOKEN: 'raindrop_token',
     HOMEPAGE_CACHE: 'raindrop_homepage_cache',
     ALL_CACHE: 'raindrop_all_cache',
+    TOOLS_CACHE: 'raindrop_tools_cache',
     COLLECTIONS_CACHE: 'raindrop_collections_cache',
     CACHE_TIME: 'raindrop_cache_time',
     BG_INDEX: 'current_bg_index',
     GLASS_THEME: 'glass_theme',
     TIME_FORMAT: 'time_format',
-    HOMEPAGE_TAGS: 'homepage_tags'
+    HOMEPAGE_TAGS: 'homepage_tags',
+    DOCK_POSITION: 'dock_position'
 };
 
 const BACKGROUNDS = [
@@ -22,12 +24,14 @@ const BACKGROUNDS = [
 // State
 let homepageBookmarks = [];
 let allBookmarks = [];
+let toolsBookmarks = [];
 let collections = [];
 let searchPool = []; // Precomputed search pool for 0-allocation keystroke search
 let viewMode = 'homepage'; // 'homepage' | 'all'
 let currentBgIndex = 0;
 let glassTone = 'dark'; // 'dark' | 'light'
 let timeFormat = '24'; // '24' | '12'
+let dockPosition = 'bottom'; // 'bottom' | 'left' | 'right'
 let homepageTags = ['homepage'];
 let pendingHomepageTags = new Set(['homepage']);
 let keyboardSelectedIndex = -1;
@@ -38,6 +42,8 @@ const clockEl = document.getElementById('clock');
 const dateEl = document.getElementById('date');
 const searchInput = document.getElementById('searchInput');
 const bookmarkContainer = document.getElementById('bookmarkContainer');
+const toolsDock = document.getElementById('toolsDock');
+const dockItems = document.getElementById('dockItems');
 const refreshBtn = document.getElementById('refreshBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
 const toggleViewText = document.getElementById('toggleViewText');
@@ -52,6 +58,7 @@ const disconnectBtn = document.getElementById('disconnectBtn');
 const tokenInput = document.getElementById('tokenInput');
 const glassToneSelect = document.getElementById('glassToneSelect');
 const timeFormatSelect = document.getElementById('timeFormatSelect');
+const dockPositionSelect = document.getElementById('dockPositionSelect');
 const tagChipsContainer = document.getElementById('tagChipsContainer');
 const customTagInput = document.getElementById('customTagInput');
 const addCustomTagBtn = document.getElementById('addCustomTagBtn');
@@ -92,6 +99,12 @@ function setTimeFormat(format) {
     chrome.storage.local.set({ [STORAGE_KEYS.TIME_FORMAT]: timeFormat });
 }
 
+function setDockPosition(pos) {
+    dockPosition = ['bottom', 'left', 'right'].includes(pos) ? pos : 'bottom';
+    document.documentElement.setAttribute('data-dock-position', dockPosition);
+    chrome.storage.local.set({ [STORAGE_KEYS.DOCK_POSITION]: dockPosition });
+}
+
 // 3. Storage Helpers
 async function getStoredData(keys) {
     return new Promise((resolve) => {
@@ -108,7 +121,7 @@ async function setStoredData(data) {
 // Precomputes normalized search strings once per dataset update
 function updateSearchPool() {
     const combinedMap = new Map();
-    const all = [...allBookmarks, ...homepageBookmarks];
+    const all = [...allBookmarks, ...homepageBookmarks, ...toolsBookmarks];
 
     for (let i = 0; i < all.length; i++) {
         const item = all[i];
@@ -201,6 +214,20 @@ async function fetchHomepageTaggedBookmarks(token, tags = homepageTags) {
     }
 }
 
+async function fetchToolsTaggedBookmarks(token) {
+    if (!token) return [];
+    try {
+        const url = `https://api.raindrop.io/rest/v1/raindrops/0?search=${encodeURIComponent('#tools')}&perpage=50&sort=-created`;
+        const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return data.items || [];
+    } catch (e) {
+        console.error('Failed to fetch #tools bookmarks:', e);
+        return [];
+    }
+}
+
 async function fetchAllLibraryBookmarks(token) {
     let all = [];
     let page = 0;
@@ -223,6 +250,11 @@ function isHomepageBookmark(item) {
     const active = (homepageTags && homepageTags.length > 0) ? homepageTags : ['homepage'];
     const lowerActive = active.map(t => t.trim().toLowerCase());
     return item.tags.some(t => typeof t === 'string' && lowerActive.includes(t.trim().toLowerCase()));
+}
+
+function isToolsBookmark(item) {
+    if (!item || !item.tags || !Array.isArray(item.tags)) return false;
+    return item.tags.some(t => typeof t === 'string' && t.trim().replace(/^#/, '').toLowerCase() === 'tools');
 }
 
 function getCleanDomain(domain, link) {
@@ -355,6 +387,12 @@ function createBookmarkCard(item) {
     favImg.alt = '';
     favImg.addEventListener('error', () => {
         favImg.style.display = 'none';
+        if (!headerRow.querySelector('.bookmark-favicon-fallback')) {
+            const mini = document.createElement('div');
+            mini.className = 'bookmark-favicon-fallback';
+            mini.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
+            headerRow.insertBefore(mini, domainSpan);
+        }
     });
 
     const domainSpan = document.createElement('span');
@@ -496,8 +534,160 @@ function updateActiveView() {
     }
 }
 
+// 6b. iOS Bottom Dock (Bookmarks tagged #tools)
+function createFallbackToolIcon(item) {
+    const cleanDomain = getCleanDomain(item.domain, item.link);
+    const title = (item.title || cleanDomain || '').toLowerCase();
+    const link = (item.link || '').toLowerCase();
+    const tags = Array.isArray(item.tags) ? item.tags.join(' ').toLowerCase() : '';
+    const context = `${title} ${cleanDomain} ${link} ${tags}`;
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'dock-proper-icon';
+    iconWrap.style.background = getDomainGradient(cleanDomain || item.link || 'tool');
+
+    let svgInner = '';
+
+    if (/\b(term|cli|shell|bash|ssh|zsh|prompt|cmd|console|powershell)\b/.test(context) || /localhost|127\.0\.0\.1|:\d{4,5}/.test(link)) {
+        // Terminal / Console
+        svgInner = '<polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line>';
+    } else if (/\b(code|git|github|gitlab|dev|api|json|regex|repo|script|npm|node|python|ts|js|rust|golang|query|sql|ide|snippet|compiler)\b/.test(context)) {
+        // Code
+        svgInner = '<polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline>';
+    } else if (/\b(ai|gpt|chatgpt|claude|gemini|bot|llm|openai|prompt|chat|copilot|deepseek|anthropic|perplexity)\b/.test(context)) {
+        // AI / Sparkle
+        svgInner = '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>';
+    } else if (/\b(design|color|palette|font|svg|icon|canvas|figma|photo|draw|art|css|gradient|brand|logo)\b/.test(context)) {
+        // Design / Palette
+        svgInner = '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.8 1.7-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 1-1.8 2-1.8h2.3c3.9 0 7-3.1 7-7 0-5-4-9-9-9z"></path>';
+    } else if (/\b(cloud|host|deploy|aws|vercel|docker|server|k8s|railway|cloudflare|net|vps|dns)\b/.test(context)) {
+        // Cloud
+        svgInner = '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>';
+    } else if (/\b(db|sql|database|mongo|postgres|redis|data|store|table|supabase)\b/.test(context)) {
+        // Database
+        svgInner = '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>';
+    } else if (/\b(doc|docs|wiki|book|read|spec|note|notion|guide|manual|cheat|learn)\b/.test(context)) {
+        // Documentation / Notebook
+        svgInner = '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>';
+    } else if (/\b(analytics|metric|chart|stat|speed|audit|graph|monitor|traffic|insights)\b/.test(context)) {
+        // Analytics
+        svgInner = '<line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line>';
+    } else if (/\b(auth|key|lock|pass|secret|security|token|crypto|encrypt|shield|guard)\b/.test(context)) {
+        // Security
+        svgInner = '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>';
+    } else if (/\b(calc|math|convert|unit|format|compress|minify|tool|utility|generate|diff)\b/.test(context)) {
+        // Classic Wrench Tool
+        svgInner = '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>';
+    } else {
+        // Universal App Grid
+        svgInner = '<rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect>';
+    }
+
+    iconWrap.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgInner}</svg>`;
+
+    return iconWrap;
+}
+
+function renderToolsDock(items) {
+    if (!toolsDock || !dockItems) return;
+
+    if (!items || items.length === 0) {
+        toolsDock.style.display = 'none';
+        dockItems.innerHTML = '';
+        return;
+    }
+
+    // Deduplicate items by _id or link
+    const seen = new Set();
+    const unique = [];
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const id = item._id || item.link;
+        if (!seen.has(id)) {
+            seen.add(id);
+            unique.push(item);
+        }
+    }
+
+    if (unique.length === 0) {
+        toolsDock.style.display = 'none';
+        dockItems.innerHTML = '';
+        return;
+    }
+
+    toolsDock.style.display = 'flex';
+    dockItems.innerHTML = '';
+
+    const fragment = document.createDocumentFragment();
+
+    for (let i = 0; i < unique.length; i++) {
+        const item = unique[i];
+        const cleanDomain = getCleanDomain(item.domain, item.link);
+        const title = item.title || cleanDomain || 'Tool';
+        const highResIcon = getHighResLogoUrl(cleanDomain);
+        const ddgIcon = cleanDomain ? `https://icons.duckduckgo.com/ip2/${encodeURIComponent(cleanDomain)}.ico` : '';
+
+        const dockLink = document.createElement('a');
+        dockLink.className = 'dock-item';
+        dockLink.href = item.link;
+        dockLink.target = '_self';
+        dockLink.rel = 'noopener';
+        dockLink.setAttribute('aria-label', title);
+
+        // Tooltip
+        const tooltip = document.createElement('span');
+        tooltip.className = 'dock-tooltip';
+        tooltip.textContent = title;
+        dockLink.appendChild(tooltip);
+
+        // Website icon (or proper fallback icon)
+        const isLocal = cleanDomain.includes('localhost') || cleanDomain.includes('127.0.0.1') || cleanDomain.startsWith('192.168.') || cleanDomain.startsWith('10.');
+        if (cleanDomain && !isLocal) {
+            const img = document.createElement('img');
+            img.className = 'dock-icon';
+            img.alt = title;
+            img.loading = 'lazy';
+            let triedDdg = false;
+
+            const handleFallback = () => {
+                img.remove();
+                if (!dockLink.querySelector('.dock-proper-icon')) {
+                    const properIcon = createFallbackToolIcon(item);
+                    dockLink.insertBefore(properIcon, tooltip);
+                }
+            };
+
+            img.addEventListener('error', () => {
+                if (!triedDdg && ddgIcon) {
+                    triedDdg = true;
+                    img.src = ddgIcon;
+                } else {
+                    handleFallback();
+                }
+            });
+
+            img.addEventListener('load', () => {
+                if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
+                    handleFallback();
+                }
+            });
+
+            img.src = highResIcon;
+            dockLink.appendChild(img);
+        } else {
+            const properIcon = createFallbackToolIcon(item);
+            dockLink.appendChild(properIcon);
+        }
+
+        fragment.appendChild(dockLink);
+    }
+
+    dockItems.appendChild(fragment);
+}
+
 function showSetupState() {
     toggleViewBtn.style.display = 'none';
+    if (toolsDock) toolsDock.style.display = 'none';
     bookmarkContainer.innerHTML = `
         <div class="empty-state">
             <h3>Connect Raindrop.io</h3>
@@ -804,6 +994,7 @@ async function openModal() {
         STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.GLASS_THEME,
         STORAGE_KEYS.TIME_FORMAT,
+        STORAGE_KEYS.DOCK_POSITION,
         STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
@@ -811,6 +1002,7 @@ async function openModal() {
     tokenInput.value = token;
     glassToneSelect.value = data[STORAGE_KEYS.GLASS_THEME] || 'dark';
     timeFormatSelect.value = data[STORAGE_KEYS.TIME_FORMAT] || '24';
+    dockPositionSelect.value = data[STORAGE_KEYS.DOCK_POSITION] || 'bottom';
     disconnectBtn.style.display = token ? 'block' : 'none';
 
     // Initialize tags
@@ -841,9 +1033,11 @@ modalSaveBtn.addEventListener('click', async () => {
     const token = tokenInput.value.trim();
     const selectedTone = glassToneSelect.value;
     const selectedFormat = timeFormatSelect.value;
+    const selectedDockPos = dockPositionSelect.value;
 
     setGlassTone(selectedTone);
     setTimeFormat(selectedFormat);
+    setDockPosition(selectedDockPos);
 
     // Save selected homepage tags
     const newTags = Array.from(pendingHomepageTags).filter(Boolean);
@@ -862,10 +1056,11 @@ modalSaveBtn.addEventListener('click', async () => {
         modalSaveBtn.textContent = 'Saving...';
 
         try {
-            const [fetchedCols, fetchedAll, fetchedHome] = await Promise.all([
+            const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
                 fetchCollections(token),
                 fetchAllLibraryBookmarks(token),
-                fetchHomepageTaggedBookmarks(token, homepageTags)
+                fetchHomepageTaggedBookmarks(token, homepageTags),
+                fetchToolsTaggedBookmarks(token)
             ]);
 
             collections = fetchedCols;
@@ -873,19 +1068,29 @@ modalSaveBtn.addEventListener('click', async () => {
             const bookmarkMap = new Map();
             fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
             fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
+            fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
             allBookmarks = Array.from(bookmarkMap.values());
 
             homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+            toolsBookmarks = allBookmarks.filter(isToolsBookmark);
+            fetchedTools.forEach(item => {
+                if (!toolsBookmarks.some(b => b._id === item._id)) {
+                    toolsBookmarks.push(item);
+                }
+            });
+
             updateSearchPool();
 
             await setStoredData({
                 [STORAGE_KEYS.TOKEN]: token,
                 [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
                 [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
+                [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
                 [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
                 [STORAGE_KEYS.CACHE_TIME]: Date.now()
             });
 
+            renderToolsDock(toolsBookmarks);
             viewMode = 'homepage';
             updateActiveView();
         } catch (err) {
@@ -910,11 +1115,14 @@ modalSaveBtn.addEventListener('click', async () => {
                     newTaggedItems.forEach(item => bookmarkMap.set(item._id, item));
                     allBookmarks = Array.from(bookmarkMap.values());
                     homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+                    toolsBookmarks = allBookmarks.filter(isToolsBookmark);
                     updateSearchPool();
                     await setStoredData({
                         [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
-                        [STORAGE_KEYS.ALL_CACHE]: allBookmarks
+                        [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
+                        [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks
                     });
+                    renderToolsDock(toolsBookmarks);
                     if (viewMode === 'homepage' && !searchInput.value) {
                         renderHomepageView();
                     }
@@ -932,15 +1140,18 @@ disconnectBtn.addEventListener('click', async () => {
             STORAGE_KEYS.TOKEN,
             STORAGE_KEYS.HOMEPAGE_CACHE,
             STORAGE_KEYS.ALL_CACHE,
+            STORAGE_KEYS.TOOLS_CACHE,
             STORAGE_KEYS.COLLECTIONS_CACHE,
             STORAGE_KEYS.CACHE_TIME,
             STORAGE_KEYS.HOMEPAGE_TAGS
         ]);
         homepageBookmarks = [];
         allBookmarks = [];
+        toolsBookmarks = [];
         collections = [];
         searchPool = [];
         homepageTags = ['homepage'];
+        renderToolsDock([]);
         closeModal();
         showSetupState();
     }
@@ -959,10 +1170,11 @@ refreshBtn.addEventListener('click', async () => {
     refreshBtn.style.pointerEvents = 'none';
 
     try {
-        const [fetchedCols, fetchedAll, fetchedHome] = await Promise.all([
+        const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
             fetchCollections(token),
             fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token, homepageTags)
+            fetchHomepageTaggedBookmarks(token, homepageTags),
+            fetchToolsTaggedBookmarks(token)
         ]);
 
         collections = fetchedCols;
@@ -970,17 +1182,28 @@ refreshBtn.addEventListener('click', async () => {
         const bookmarkMap = new Map();
         fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
         fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
+        fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
         allBookmarks = Array.from(bookmarkMap.values());
 
         homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
+        fetchedTools.forEach(item => {
+            if (!toolsBookmarks.some(b => b._id === item._id)) {
+                toolsBookmarks.push(item);
+            }
+        });
+
         updateSearchPool();
 
         await setStoredData({
             [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
             [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
+            [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
             [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
             [STORAGE_KEYS.CACHE_TIME]: Date.now()
         });
+
+        renderToolsDock(toolsBookmarks);
 
         if (!searchInput.value) {
             updateActiveView();
@@ -1014,10 +1237,12 @@ async function init() {
         STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.HOMEPAGE_CACHE,
         STORAGE_KEYS.ALL_CACHE,
+        STORAGE_KEYS.TOOLS_CACHE,
         STORAGE_KEYS.COLLECTIONS_CACHE,
         STORAGE_KEYS.BG_INDEX,
         STORAGE_KEYS.GLASS_THEME,
         STORAGE_KEYS.TIME_FORMAT,
+        STORAGE_KEYS.DOCK_POSITION,
         STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
@@ -1032,6 +1257,13 @@ async function init() {
         timeFormat = stored[STORAGE_KEYS.TIME_FORMAT];
     }
     updateClock();
+
+    // Restore Dock Position
+    if (stored[STORAGE_KEYS.DOCK_POSITION]) {
+        setDockPosition(stored[STORAGE_KEYS.DOCK_POSITION]);
+    } else {
+        setDockPosition('bottom');
+    }
 
     // Restore Homepage Tags
     if (Array.isArray(stored[STORAGE_KEYS.HOMEPAGE_TAGS]) && stored[STORAGE_KEYS.HOMEPAGE_TAGS].length > 0) {
@@ -1061,11 +1293,17 @@ async function init() {
     if (stored[STORAGE_KEYS.ALL_CACHE]) {
         allBookmarks = stored[STORAGE_KEYS.ALL_CACHE];
     }
+    if (stored[STORAGE_KEYS.TOOLS_CACHE]) {
+        toolsBookmarks = stored[STORAGE_KEYS.TOOLS_CACHE];
+    } else if (allBookmarks.length > 0) {
+        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
+    }
     if (stored[STORAGE_KEYS.COLLECTIONS_CACHE]) {
         collections = stored[STORAGE_KEYS.COLLECTIONS_CACHE];
     }
 
     updateSearchPool();
+    renderToolsDock(toolsBookmarks);
 
     if (homepageBookmarks.length > 0 || allBookmarks.length > 0) {
         updateActiveView();
@@ -1075,10 +1313,11 @@ async function init() {
 
     // 2. Background Revalidation
     try {
-        const [fetchedCols, fetchedAll, fetchedHome] = await Promise.all([
+        const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
             fetchCollections(token),
             fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token, homepageTags)
+            fetchHomepageTaggedBookmarks(token, homepageTags),
+            fetchToolsTaggedBookmarks(token)
         ]);
 
         collections = fetchedCols;
@@ -1086,17 +1325,28 @@ async function init() {
         const bookmarkMap = new Map();
         fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
         fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
+        fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
         allBookmarks = Array.from(bookmarkMap.values());
 
         homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
+        fetchedTools.forEach(item => {
+            if (!toolsBookmarks.some(b => b._id === item._id)) {
+                toolsBookmarks.push(item);
+            }
+        });
+
         updateSearchPool();
 
         await setStoredData({
             [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
             [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
+            [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
             [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
             [STORAGE_KEYS.CACHE_TIME]: Date.now()
         });
+
+        renderToolsDock(toolsBookmarks);
 
         if (!searchInput.value) {
             updateActiveView();
