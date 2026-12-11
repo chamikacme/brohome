@@ -8,10 +8,13 @@ const STORAGE_KEYS = {
     COLLECTIONS_CACHE: 'raindrop_collections_cache',
     CACHE_TIME: 'raindrop_cache_time',
     BG_INDEX: 'current_bg_index',
+    CUSTOM_BG: 'custom_bg_data_url',
+    CUSTOM_BG_NAME: 'custom_bg_name',
     GLASS_THEME: 'glass_theme',
     TIME_FORMAT: 'time_format',
     HOMEPAGE_TAGS: 'homepage_tags',
-    DOCK_POSITION: 'dock_position'
+    DOCK_POSITION: 'dock_position',
+    DASHBOARD: 'dashboard_preferences'
 };
 
 const BACKGROUNDS = [
@@ -29,6 +32,8 @@ let collections = [];
 let searchPool = []; // Precomputed search pool for 0-allocation keystroke search
 let viewMode = 'homepage'; // 'homepage' | 'all'
 let currentBgIndex = 0;
+let customBgDataUrl = '';
+let customBgName = '';
 let glassTone = 'dark'; // 'dark' | 'light'
 let timeFormat = '24'; // '24' | '12'
 let dockPosition = 'bottom'; // 'bottom' | 'left' | 'right'
@@ -47,7 +52,8 @@ const dockItems = document.getElementById('dockItems');
 const refreshBtn = document.getElementById('refreshBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
 const toggleViewText = document.getElementById('toggleViewText');
-const sectionTitleEl = document.querySelector('.section-title');
+const sectionTitleEl = document.getElementById('bookmarkHeading');
+const bookmarkCountEl = document.getElementById('bookmarkCount');
 const settingsFab = document.getElementById('settingsFab');
 const prevBgBtn = document.getElementById('prevBgBtn');
 const nextBgBtn = document.getElementById('nextBgBtn');
@@ -56,9 +62,13 @@ const modalCloseBtn = document.getElementById('modalCloseBtn');
 const modalSaveBtn = document.getElementById('modalSaveBtn');
 const disconnectBtn = document.getElementById('disconnectBtn');
 const tokenInput = document.getElementById('tokenInput');
-const glassToneSelect = document.getElementById('glassToneSelect');
-const timeFormatSelect = document.getElementById('timeFormatSelect');
+const glassToneChoices = document.getElementById('glassToneChoices');
+const timeFormatChoices = document.getElementById('timeFormatChoices');
 const dockPositionSelect = document.getElementById('dockPositionSelect');
+const customBgInput = document.getElementById('customBgInput');
+const chooseBgBtn = document.getElementById('chooseBgBtn');
+const resetBgBtn = document.getElementById('resetBgBtn');
+const customBgStatus = document.getElementById('customBgStatus');
 const tagChipsContainer = document.getElementById('tagChipsContainer');
 const customTagInput = document.getElementById('customTagInput');
 const addCustomTagBtn = document.getElementById('addCustomTagBtn');
@@ -117,6 +127,70 @@ async function setStoredData(data) {
         chrome.storage.local.set(data, () => resolve());
     });
 }
+
+const dashboardFields = {
+    density: document.getElementById('bookmarkDensityChoices'),
+    bookmarkView: document.getElementById('defaultBookmarkViewChoices'),
+    tasksVisibility: document.getElementById('tasksVisibilitySelect'),
+    completedTasks: document.getElementById('completedTasksSelect'),
+    wallpaperDimming: document.getElementById('wallpaperDimmingInput')
+};
+const wallpaperDimmingValue = document.getElementById('wallpaperDimmingValue');
+let dashboardPreferences;
+
+function applyWallpaperDimming(value) {
+    document.documentElement.style.setProperty('--wallpaper-dimming', value / 100);
+    wallpaperDimmingValue.value = `${value}%`;
+}
+
+function readPreferenceField(field) {
+    return field instanceof HTMLFieldSetElement
+        ? field.querySelector('input:checked')?.value
+        : field.value;
+}
+
+function writePreferenceField(field, value) {
+    if (field instanceof HTMLFieldSetElement) {
+        const choices = [...field.querySelectorAll('input[type="radio"]')];
+        (choices.find(choice => choice.value === value) || choices[0]).checked = true;
+    } else {
+        field.value = value;
+    }
+}
+
+function applyDashboardPreferences(stored = {}) {
+    const defaults = {
+        density: 'compact',
+        bookmarkView: 'homepage',
+        tasksVisibility: 'visible',
+        completedTasks: 'collapsed',
+        wallpaperDimming: 55
+    };
+    dashboardPreferences = { ...defaults, ...stored };
+    for (const [name, field] of Object.entries(dashboardFields)) {
+        const choices = field instanceof HTMLFieldSetElement ? field.elements : field.options;
+        if (choices && !Array.from(choices).some(choice => choice.value === dashboardPreferences[name])) {
+            dashboardPreferences[name] = defaults[name];
+        }
+    }
+
+    const dimming = dashboardPreferences.wallpaperDimming;
+    dashboardPreferences.wallpaperDimming = Number.isFinite(dimming)
+        ? Math.max(0, Math.min(100, Math.round(dimming)))
+        : defaults.wallpaperDimming;
+
+    document.documentElement.dataset.bookmarkDensity = dashboardPreferences.density;
+    applyWallpaperDimming(dashboardPreferences.wallpaperDimming);
+    document.dispatchEvent(new CustomEvent('dashboard-preferences-change', { detail: dashboardPreferences }));
+    return dashboardPreferences;
+}
+
+const dashboardPreferencesReady = getStoredData([STORAGE_KEYS.DASHBOARD])
+    .then(stored => applyDashboardPreferences(stored[STORAGE_KEYS.DASHBOARD]));
+
+dashboardFields.wallpaperDimming.addEventListener('input', () => {
+    applyWallpaperDimming(dashboardFields.wallpaperDimming.valueAsNumber);
+});
 
 // Precomputes normalized search strings once per dataset update
 function updateSearchPool() {
@@ -271,24 +345,6 @@ function getCleanDomain(domain, link) {
     return '';
 }
 
-function getCoverUrl(item) {
-    if (item.cover && typeof item.cover === 'string' && item.cover.startsWith('http')) {
-        return item.cover;
-    }
-    if (item.media && Array.isArray(item.media) && item.media.length > 0 && item.media[0]?.link) {
-        return item.media[0].link;
-    }
-    return '';
-}
-
-function getFaviconUrl(domain) {
-    const clean = getCleanDomain(domain);
-    if (clean) {
-        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(clean)}&sz=64`;
-    }
-    return '';
-}
-
 function getHighResLogoUrl(domain) {
     const clean = getCleanDomain(domain);
     if (clean) {
@@ -308,31 +364,62 @@ function getDomainGradient(domain) {
     return `linear-gradient(135deg, hsl(${h1}, 70%, 38%) 0%, hsl(${h2}, 82%, 18%) 100%)`;
 }
 
-function renderFallbackBanner(wrap, domain, link) {
-    wrap.classList.add('placeholder');
-    wrap.style.background = getDomainGradient(domain);
-    const clean = getCleanDomain(domain, link);
-    const logoUrl = getHighResLogoUrl(clean);
+function canLoadSiteIcon(domain) {
+    return Boolean(domain) && !domain.includes('localhost') && !domain.includes('127.0.0.1') &&
+        !domain.startsWith('192.168.') && !domain.startsWith('10.');
+}
 
-    wrap.innerHTML = '';
-    const content = document.createElement('div');
-    content.className = 'fallback-banner-content';
+function attachSmartIcon(img, cleanDomain, link, onExhausted, onAccepted) {
+    if (!cleanDomain) {
+        onExhausted();
+        return;
+    }
 
-    const logo = document.createElement('img');
-    logo.className = 'bookmark-placeholder-icon';
-    logo.src = logoUrl;
-    logo.alt = '';
-    logo.addEventListener('error', () => {
-        logo.style.display = 'none';
-    });
+    let originFavicon = `https://${cleanDomain}/favicon.ico`;
+    if (link) {
+        try {
+            const parsed = new URL(link);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                originFavicon = `${parsed.origin}/favicon.ico`;
+            }
+        } catch (e) { /* keep https fallback */ }
+    }
 
-    const name = document.createElement('span');
-    name.className = 'fallback-domain-name';
-    name.textContent = clean || 'Link';
+    const sources = [
+        { url: getHighResLogoUrl(cleanDomain), minSize: 17 }, // Reject Google S2 16x16 generic globe
+        { url: `https://icons.duckduckgo.com/ip2/${encodeURIComponent(cleanDomain)}.ico`, minSize: 2 },
+        { url: originFavicon, minSize: 2 }
+    ];
 
-    content.appendChild(logo);
-    content.appendChild(name);
-    wrap.appendChild(content);
+    let idx = 0;
+    const tryNext = () => {
+        idx++;
+        if (idx < sources.length) {
+            img.src = sources[idx].url;
+        } else {
+            stopListening();
+            onExhausted();
+        }
+    };
+    function checkIcon() {
+        const { minSize } = sources[idx];
+        if (img.naturalWidth < minSize || img.naturalHeight < minSize) {
+            tryNext();
+            return;
+        }
+
+        stopListening();
+        onAccepted?.();
+    }
+
+    function stopListening() {
+        img.removeEventListener('load', checkIcon);
+        img.removeEventListener('error', tryNext);
+    }
+
+    img.addEventListener('load', checkIcon);
+    img.addEventListener('error', tryNext);
+    img.src = sources[0].url;
 }
 
 function escapeHtml(str) {
@@ -345,71 +432,48 @@ function createBookmarkCard(item) {
     const card = document.createElement('a');
     card.className = 'bookmark-card';
     card.href = item.link;
-    card.target = '_self';
     card.title = item.title || item.link;
 
-    const coverUrl = getCoverUrl(item);
-    const cleanDomain = getCleanDomain(item.domain, item.link);
-    const faviconUrl = getFaviconUrl(cleanDomain);
+    const domain = getCleanDomain(item.domain, item.link);
+    const displayTitle = item.title || domain || 'Untitled';
+    const header = document.createElement('div');
+    header.className = 'bookmark-header-row';
 
-    // 1. Cover Banner (with bulletproof CSP-compliant error handler)
-    const coverWrap = document.createElement('div');
-    coverWrap.className = 'bookmark-cover-wrap';
-
-    if (coverUrl) {
-        const img = document.createElement('img');
-        img.className = 'bookmark-cover-img';
-        img.alt = '';
-        img.loading = 'lazy';
-
-        img.addEventListener('error', () => {
-            renderFallbackBanner(coverWrap, item.domain, item.link);
+    const icon = document.createElement('span');
+    icon.className = 'bookmark-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = (domain || displayTitle).charAt(0).toUpperCase();
+    if (canLoadSiteIcon(domain)) {
+        const image = document.createElement('img');
+        image.className = 'bookmark-favicon';
+        image.alt = '';
+        image.loading = 'lazy';
+        icon.appendChild(image);
+        attachSmartIcon(image, domain, item.link, () => image.remove(), () => {
+            icon.firstChild.remove();
+            image.classList.add('loaded');
         });
-
-        img.src = coverUrl;
-        coverWrap.appendChild(img);
-    } else {
-        renderFallbackBanner(coverWrap, item.domain, item.link);
     }
 
-    card.appendChild(coverWrap);
+    const arrow = document.createElement('span');
+    arrow.className = 'bookmark-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    header.append(icon, arrow);
 
-    // 2. Card Body
     const body = document.createElement('div');
     body.className = 'bookmark-body';
 
-    const headerRow = document.createElement('div');
-    headerRow.className = 'bookmark-header-row';
+    const title = document.createElement('h3');
+    title.className = 'bookmark-title';
+    title.textContent = displayTitle;
 
-    const favImg = document.createElement('img');
-    favImg.className = 'bookmark-favicon';
-    favImg.src = faviconUrl;
-    favImg.alt = '';
-    favImg.addEventListener('error', () => {
-        favImg.style.display = 'none';
-        if (!headerRow.querySelector('.bookmark-favicon-fallback')) {
-            const mini = document.createElement('div');
-            mini.className = 'bookmark-favicon-fallback';
-            mini.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
-            headerRow.insertBefore(mini, domainSpan);
-        }
-    });
+    const hostname = document.createElement('div');
+    hostname.className = 'bookmark-domain';
+    hostname.textContent = domain;
 
-    const domainSpan = document.createElement('span');
-    domainSpan.className = 'bookmark-domain';
-    domainSpan.textContent = cleanDomain;
-
-    headerRow.appendChild(favImg);
-    headerRow.appendChild(domainSpan);
-
-    const titleDiv = document.createElement('div');
-    titleDiv.className = 'bookmark-title';
-    titleDiv.textContent = item.title || cleanDomain || 'Untitled';
-
-    body.appendChild(headerRow);
-    body.appendChild(titleDiv);
-    card.appendChild(body);
-
+    body.append(title, hostname);
+    card.append(header, body);
     return card;
 }
 
@@ -418,7 +482,7 @@ function renderHomepageView() {
     clearKeyboardSelection();
     toggleViewBtn.style.display = 'flex';
     toggleViewText.textContent = 'Show all';
-    sectionTitleEl.textContent = 'Homepage';
+    setBookmarkHeading('Quick Access', homepageBookmarks.length);
     bookmarkContainer.innerHTML = '';
 
     if (!homepageBookmarks || homepageBookmarks.length === 0) {
@@ -446,13 +510,22 @@ function renderHomepageView() {
     bookmarkContainer.appendChild(grid);
 }
 
+function setBookmarkHeading(title, count) {
+    sectionTitleEl.textContent = title;
+    bookmarkCountEl.hidden = count === undefined;
+    bookmarkCountEl.textContent = count ?? '';
+}
+
 function renderGroupedCollectionsView() {
     clearKeyboardSelection();
     toggleViewBtn.style.display = 'flex';
-    toggleViewText.textContent = 'Show homepage';
-    sectionTitleEl.textContent = 'All Collections';
+    toggleViewText.textContent = 'Quick Access';
+    setBookmarkHeading('All Collections', allBookmarks.length);
     bookmarkContainer.innerHTML = '';
+    appendBookmarkCollections();
+}
 
+function appendBookmarkCollections() {
     const groupMap = new Map();
 
     for (let i = 0; i < collections.length; i++) {
@@ -624,8 +697,6 @@ function renderToolsDock(items) {
         const item = unique[i];
         const cleanDomain = getCleanDomain(item.domain, item.link);
         const title = item.title || cleanDomain || 'Tool';
-        const highResIcon = getHighResLogoUrl(cleanDomain);
-        const ddgIcon = cleanDomain ? `https://icons.duckduckgo.com/ip2/${encodeURIComponent(cleanDomain)}.ico` : '';
 
         const dockLink = document.createElement('a');
         dockLink.className = 'dock-item';
@@ -641,42 +712,24 @@ function renderToolsDock(items) {
         dockLink.appendChild(tooltip);
 
         // Website icon (or proper fallback icon)
-        const isLocal = cleanDomain.includes('localhost') || cleanDomain.includes('127.0.0.1') || cleanDomain.startsWith('192.168.') || cleanDomain.startsWith('10.');
-        if (cleanDomain && !isLocal) {
+        if (canLoadSiteIcon(cleanDomain)) {
             const img = document.createElement('img');
             img.className = 'dock-icon';
             img.alt = title;
             img.loading = 'lazy';
-            let triedDdg = false;
 
-            const handleFallback = () => {
+            attachSmartIcon(img, cleanDomain, item.link, () => {
                 img.remove();
                 if (!dockLink.querySelector('.dock-proper-icon')) {
                     const properIcon = createFallbackToolIcon(item);
                     dockLink.insertBefore(properIcon, tooltip);
                 }
-            };
-
-            img.addEventListener('error', () => {
-                if (!triedDdg && ddgIcon) {
-                    triedDdg = true;
-                    img.src = ddgIcon;
-                } else {
-                    handleFallback();
-                }
             });
 
-            img.addEventListener('load', () => {
-                if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
-                    handleFallback();
-                }
-            });
-
-            img.src = highResIcon;
             dockLink.appendChild(img);
         } else {
             const properIcon = createFallbackToolIcon(item);
-            dockLink.appendChild(properIcon);
+            dockLink.insertBefore(properIcon, tooltip);
         }
 
         fragment.appendChild(dockLink);
@@ -686,6 +739,7 @@ function renderToolsDock(items) {
 }
 
 function showSetupState() {
+    setBookmarkHeading('Quick Access');
     toggleViewBtn.style.display = 'none';
     if (toolsDock) toolsDock.style.display = 'none';
     bookmarkContainer.innerHTML = `
@@ -695,7 +749,7 @@ function showSetupState() {
             <button id="setupPromptBtn" class="btn-primary">Connect Raindrop Token</button>
         </div>
     `;
-    document.getElementById('setupPromptBtn')?.addEventListener('click', openModal);
+    document.getElementById('setupPromptBtn')?.addEventListener('click', () => openModal('connectionsTab', true));
 }
 
 // 7. Toggle View Button ("Show all" <-> "Show homepage")
@@ -727,7 +781,7 @@ searchInput.addEventListener('input', (e) => {
     // Zero-allocation search through pre-indexed searchPool
     const matches = searchPool.filter(item => item._searchStr.includes(query));
 
-    sectionTitleEl.textContent = `Search Results (${matches.length}): "${rawQuery.trim()}"`;
+    setBookmarkHeading('Search results', matches.length);
     bookmarkContainer.innerHTML = '';
 
     if (matches.length === 0) {
@@ -793,6 +847,8 @@ window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeModal();
         return;
     }
+
+    if (e.target.closest?.("#googleTasksPanel")) return;
 
     // Quick focus search with '/'
     if (e.key === '/' && document.activeElement !== searchInput) {
@@ -866,6 +922,38 @@ window.addEventListener('keydown', (e) => {
 });
 
 // 10. Tag Selector in Settings Modal
+function createTagChip(name, count = 0) {
+    const chip = document.createElement('button');
+    const tag = name.toLowerCase();
+    chip.type = 'button';
+    chip.className = 'tag-chip';
+    chip.dataset.tag = tag;
+    chip.textContent = '#' + name;
+
+    if (count > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'tag-chip-count';
+        badge.textContent = count;
+        chip.append(badge);
+    }
+
+    setTagChipSelected(chip, pendingHomepageTags.has(tag));
+    chip.addEventListener('click', () => {
+        const selected = !pendingHomepageTags.has(tag);
+        if (selected) pendingHomepageTags.add(tag);
+        else pendingHomepageTags.delete(tag);
+        setTagChipSelected(chip, selected);
+        updateTagPicker();
+        updatePreferenceSaveState();
+    });
+    return chip;
+}
+
+function setTagChipSelected(chip, selected) {
+    chip.classList.toggle('active', selected);
+    chip.setAttribute('aria-pressed', String(selected));
+}
+
 function renderTagChips(tagsList) {
     tagChipsContainer.innerHTML = '';
     if (!tagsList || tagsList.length === 0) {
@@ -874,28 +962,12 @@ function renderTagChips(tagsList) {
     }
 
     const fragment = document.createDocumentFragment();
-    tagsList.forEach(tagObj => {
-        const chip = document.createElement('div');
-        const lowerName = tagObj.name.toLowerCase();
-        const isSelected = pendingHomepageTags.has(lowerName);
-
-        chip.className = `tag-chip ${isSelected ? 'active' : ''}`;
-        chip.innerHTML = `#${escapeHtml(tagObj.name)} ${tagObj.count > 0 ? `<span class="tag-chip-count">${tagObj.count}</span>` : ''}`;
-
-        chip.addEventListener('click', () => {
-            if (pendingHomepageTags.has(lowerName)) {
-                pendingHomepageTags.delete(lowerName);
-                chip.classList.remove('active');
-            } else {
-                pendingHomepageTags.add(lowerName);
-                chip.classList.add('active');
-            }
-        });
-
-        fragment.appendChild(chip);
-    });
+    for (const tag of tagsList) {
+        fragment.appendChild(createTagChip(tag.name, tag.count));
+    }
 
     tagChipsContainer.appendChild(fragment);
+    updateTagPicker();
 }
 
 async function populateTagSelector(token) {
@@ -953,31 +1025,16 @@ function handleAddCustomTag() {
 
     pendingHomepageTags.add(lower);
 
-    // If chip already exists in DOM, just activate it
-    const existingChips = Array.from(tagChipsContainer.querySelectorAll('.tag-chip'));
-    const existing = existingChips.find(c => c.textContent.trim().toLowerCase().startsWith('#' + lower));
-
-    if (existing) {
-        existing.classList.add('active');
-        existing.scrollIntoView({ block: 'nearest' });
-    } else {
-        const chip = document.createElement('div');
-        chip.className = 'tag-chip active';
-        chip.textContent = `#${raw}`;
-        chip.addEventListener('click', () => {
-            if (pendingHomepageTags.has(lower)) {
-                pendingHomepageTags.delete(lower);
-                chip.classList.remove('active');
-            } else {
-                pendingHomepageTags.add(lower);
-                chip.classList.add('active');
-            }
-        });
-        tagChipsContainer.prepend(chip);
-        chip.scrollIntoView({ block: 'nearest' });
-    }
+    const existing = [...tagChipsContainer.querySelectorAll('.tag-chip')]
+        .find(chip => chip.dataset.tag === lower);
+    const chip = existing || createTagChip(raw);
+    if (!existing) tagChipsContainer.prepend(chip);
+    setTagChipSelected(chip, true);
+    chip.scrollIntoView({ block: 'nearest' });
 
     customTagInput.value = '';
+    updateTagPicker();
+    updatePreferenceSaveState();
 }
 
 addCustomTagBtn?.addEventListener('click', handleAddCustomTag);
@@ -988,22 +1045,115 @@ customTagInput?.addEventListener('keydown', (e) => {
     }
 });
 
-// 11. Modal & Settings (Optimized to avoid unnecessary refetches)
-async function openModal() {
+// 11. Settings tabs and preferences
+const settingsTabs = [...modalBackdrop.querySelectorAll('[role="tab"]')];
+const preferenceActions = document.getElementById('preferenceActions');
+const preferenceFields = [glassToneChoices, timeFormatChoices, dockPositionSelect, ...Object.values(dashboardFields)];
+const raindropSetup = document.getElementById('raindropSetup');
+const raindropSetupToggle = document.getElementById('raindropSetupToggle');
+const raindropConnectBtn = document.getElementById('raindropConnectBtn');
+const raindropConnectionStatus = document.getElementById('raindropConnectionStatus');
+const raindropFeedback = document.getElementById('raindropConnectionFeedback');
+let savedPreferencesSignature;
+let settingsOpener;
+
+function activateSettingsTab(tab, focus = false) {
+    for (const item of settingsTabs) {
+        const selected = item === tab;
+        item.setAttribute('aria-selected', String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+    }
+    preferenceActions.hidden = tab.id === 'connectionsTab';
+    modalBackdrop.querySelector('.modal-body').scrollTop = 0;
+    if (focus) tab.focus();
+}
+
+for (const tab of settingsTabs) {
+    tab.addEventListener('click', () => activateSettingsTab(tab));
+    tab.addEventListener('keydown', (event) => {
+        const index = settingsTabs.indexOf(tab);
+        const last = settingsTabs.length - 1;
+        const next = { ArrowLeft: index === 0 ? last : index - 1,
+            ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        activateSettingsTab(settingsTabs[next], true);
+    });
+}
+
+function preferencesSignature() {
+    return JSON.stringify([
+        ...preferenceFields.map(readPreferenceField),
+        [...pendingHomepageTags].sort()
+    ]);
+}
+
+function updatePreferenceSaveState() {
+    modalSaveBtn.disabled = preferencesSignature() === savedPreferencesSignature;
+}
+
+for (const field of preferenceFields) field.addEventListener('input', updatePreferenceSaveState);
+glassToneChoices.addEventListener('input', () => {
+    document.documentElement.dataset.theme = readPreferenceField(glassToneChoices);
+});
+
+function updateTagPicker() {
+    const query = customTagInput.value.trim().replace(/^#/, '').toLowerCase();
+    for (const chip of tagChipsContainer.querySelectorAll('.tag-chip')) {
+        chip.hidden = !chip.dataset.tag.includes(query);
+    }
+    document.getElementById('selectedTagCount').textContent = `${pendingHomepageTags.size} selected`;
+}
+
+function setRaindropSetup(open) {
+    raindropSetup.hidden = !open;
+    raindropSetupToggle.setAttribute('aria-expanded', String(open));
+    raindropSetupToggle.textContent = open ? 'Cancel' : 'Connect';
+}
+
+function showRaindropConnection(connected) {
+    raindropConnectionStatus.textContent = connected ? 'Connected' : 'Disconnected';
+    raindropConnectionStatus.dataset.connected = String(connected);
+    disconnectBtn.hidden = !connected;
+    raindropSetupToggle.hidden = connected;
+    setRaindropSetup(false);
+}
+
+raindropSetupToggle.addEventListener('click', () => {
+    setRaindropSetup(raindropSetup.hidden);
+    if (!raindropSetup.hidden) tokenInput.focus();
+});
+
+customTagInput.addEventListener('input', updateTagPicker);
+async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
+    settingsOpener = document.activeElement;
+    await dashboardPreferencesReady;
+    for (const [name, field] of Object.entries(dashboardFields)) {
+        writePreferenceField(field, dashboardPreferences[name]);
+    }
+    wallpaperDimmingValue.value = dashboardPreferences.wallpaperDimming + '%';
     const data = await getStoredData([
         STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.GLASS_THEME,
         STORAGE_KEYS.TIME_FORMAT,
         STORAGE_KEYS.DOCK_POSITION,
+        STORAGE_KEYS.CUSTOM_BG,
+        STORAGE_KEYS.CUSTOM_BG_NAME,
         STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
     const token = data[STORAGE_KEYS.TOKEN] || '';
-    tokenInput.value = token;
-    glassToneSelect.value = data[STORAGE_KEYS.GLASS_THEME] || 'dark';
-    timeFormatSelect.value = data[STORAGE_KEYS.TIME_FORMAT] || '24';
+    tokenInput.value = '';
+    raindropFeedback.textContent = '';
+    writePreferenceField(glassToneChoices, data[STORAGE_KEYS.GLASS_THEME] || 'dark');
+    writePreferenceField(timeFormatChoices, data[STORAGE_KEYS.TIME_FORMAT] || '24');
     dockPositionSelect.value = data[STORAGE_KEYS.DOCK_POSITION] || 'bottom';
-    disconnectBtn.style.display = token ? 'block' : 'none';
+    showRaindropConnection(Boolean(token));
+
+    customBgDataUrl = data[STORAGE_KEYS.CUSTOM_BG] || '';
+    customBgName = data[STORAGE_KEYS.CUSTOM_BG_NAME] || '';
+    updateCustomBgUI();
 
     // Initialize tags
     if (Array.isArray(data[STORAGE_KEYS.HOMEPAGE_TAGS]) && data[STORAGE_KEYS.HOMEPAGE_TAGS].length > 0) {
@@ -1013,26 +1163,48 @@ async function openModal() {
     }
     pendingHomepageTags = new Set(homepageTags.map(t => t.toLowerCase()));
 
+    customTagInput.value = '';
+    updateTagPicker();
     populateTagSelector(token);
+    savedPreferencesSignature = preferencesSignature();
+    updatePreferenceSaveState();
 
     modalBackdrop.classList.add('active');
-    tokenInput.focus();
+    activateSettingsTab(document.getElementById(tabId), true);
+    if (showRaindropSetup && !token) {
+        setRaindropSetup(true);
+        tokenInput.focus();
+    }
 }
 
 function closeModal() {
+    applyWallpaperDimming(dashboardPreferences.wallpaperDimming);
+    document.documentElement.dataset.theme = glassTone;
     modalBackdrop.classList.remove('active');
+    (settingsOpener?.isConnected ? settingsOpener : settingsFab).focus();
 }
 
-settingsFab.addEventListener('click', openModal);
+settingsFab.addEventListener('click', () => openModal());
+document.getElementById('settingsCloseBtn').addEventListener('click', closeModal);
 modalCloseBtn.addEventListener('click', closeModal);
+modalBackdrop.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const controls = [...modalBackdrop.querySelectorAll('button, input, select, a[href]')]
+        .filter(control => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length &&
+            (control.type !== 'radio' || control.checked));
+    const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+    if (document.activeElement !== boundary) return;
+    event.preventDefault();
+    (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+});
 modalBackdrop.addEventListener('click', (e) => {
     if (e.target === modalBackdrop) closeModal();
 });
 
 modalSaveBtn.addEventListener('click', async () => {
-    const token = tokenInput.value.trim();
-    const selectedTone = glassToneSelect.value;
-    const selectedFormat = timeFormatSelect.value;
+    modalSaveBtn.disabled = true;
+    const selectedTone = readPreferenceField(glassToneChoices);
+    const selectedFormat = readPreferenceField(timeFormatChoices);
     const selectedDockPos = dockPositionSelect.value;
 
     setGlassTone(selectedTone);
@@ -1044,62 +1216,27 @@ modalSaveBtn.addEventListener('click', async () => {
     const finalTags = newTags.length > 0 ? newTags : ['homepage'];
     const tagsChanged = JSON.stringify(finalTags) !== JSON.stringify(homepageTags);
 
+    const previousDefaultView = dashboardPreferences.bookmarkView;
+    const preferences = applyDashboardPreferences({
+        density: readPreferenceField(dashboardFields.density),
+        bookmarkView: readPreferenceField(dashboardFields.bookmarkView),
+        tasksVisibility: dashboardFields.tasksVisibility.value,
+        completedTasks: dashboardFields.completedTasks.value,
+        wallpaperDimming: dashboardFields.wallpaperDimming.valueAsNumber
+    });
+    const defaultViewChanged = preferences.bookmarkView !== previousDefaultView;
+    if (defaultViewChanged) viewMode = preferences.bookmarkView;
+
     homepageTags = finalTags;
-    await setStoredData({ [STORAGE_KEYS.HOMEPAGE_TAGS]: homepageTags });
+    await setStoredData({
+        [STORAGE_KEYS.HOMEPAGE_TAGS]: homepageTags,
+        [STORAGE_KEYS.DASHBOARD]: preferences
+    });
 
     const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
-    const oldToken = stored[STORAGE_KEYS.TOKEN] || '';
+    const token = stored[STORAGE_KEYS.TOKEN] || '';
 
-    // If token changed, refetch everything
-    if (token && token !== oldToken) {
-        modalSaveBtn.disabled = true;
-        modalSaveBtn.textContent = 'Saving...';
-
-        try {
-            const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
-                fetchCollections(token),
-                fetchAllLibraryBookmarks(token),
-                fetchHomepageTaggedBookmarks(token, homepageTags),
-                fetchToolsTaggedBookmarks(token)
-            ]);
-
-            collections = fetchedCols;
-
-            const bookmarkMap = new Map();
-            fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
-            fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
-            fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
-            allBookmarks = Array.from(bookmarkMap.values());
-
-            homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
-            toolsBookmarks = allBookmarks.filter(isToolsBookmark);
-            fetchedTools.forEach(item => {
-                if (!toolsBookmarks.some(b => b._id === item._id)) {
-                    toolsBookmarks.push(item);
-                }
-            });
-
-            updateSearchPool();
-
-            await setStoredData({
-                [STORAGE_KEYS.TOKEN]: token,
-                [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
-                [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
-                [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
-                [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
-                [STORAGE_KEYS.CACHE_TIME]: Date.now()
-            });
-
-            renderToolsDock(toolsBookmarks);
-            viewMode = 'homepage';
-            updateActiveView();
-        } catch (err) {
-            alert(`Failed to connect or fetch: ${err.message}`);
-        } finally {
-            modalSaveBtn.disabled = false;
-            modalSaveBtn.textContent = 'Save Preferences';
-        }
-    } else if (tagsChanged) {
+    if (tagsChanged) {
         // Token didn't change, but tags did: re-filter immediately and pull any new tag bookmarks
         homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
         updateSearchPool();
@@ -1129,11 +1266,72 @@ modalSaveBtn.addEventListener('click', async () => {
                 }
             });
         }
+    } else if (defaultViewChanged && token && !searchInput.value) {
+        updateActiveView();
     }
 
     closeModal();
 });
 
+raindropConnectBtn.addEventListener('click', async () => {
+    const token = tokenInput.value.trim();
+    if (!token) {
+        raindropFeedback.textContent = 'Enter your Raindrop test token.';
+        tokenInput.focus();
+        return;
+    }
+
+    raindropConnectBtn.disabled = true;
+    raindropFeedback.textContent = 'Connecting…';
+    try {
+        const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
+            fetchCollections(token),
+            fetchAllLibraryBookmarks(token),
+            fetchHomepageTaggedBookmarks(token, homepageTags),
+            fetchToolsTaggedBookmarks(token)
+        ]);
+
+        collections = fetchedCols;
+
+        const bookmarkMap = new Map();
+        fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
+        fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
+        fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
+        allBookmarks = Array.from(bookmarkMap.values());
+
+        homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
+        fetchedTools.forEach(item => {
+            if (!toolsBookmarks.some(b => b._id === item._id)) {
+                toolsBookmarks.push(item);
+            }
+        });
+
+        updateSearchPool();
+
+        await setStoredData({
+            [STORAGE_KEYS.TOKEN]: token,
+            [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
+            [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
+            [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
+            [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
+            [STORAGE_KEYS.CACHE_TIME]: Date.now()
+        });
+
+        renderToolsDock(toolsBookmarks);
+        viewMode = dashboardPreferences.bookmarkView;
+        updateActiveView();
+        tokenInput.value = '';
+        showRaindropConnection(true);
+        raindropFeedback.textContent = '';
+        populateTagSelector(token);
+        disconnectBtn.focus();
+    } catch (error) {
+        raindropFeedback.textContent = `Connection failed: ${error.message}`;
+    } finally {
+        raindropConnectBtn.disabled = false;
+    }
+});
 disconnectBtn.addEventListener('click', async () => {
     if (confirm('Disconnect Raindrop.io from BroHome?')) {
         await chrome.storage.local.remove([
@@ -1142,18 +1340,19 @@ disconnectBtn.addEventListener('click', async () => {
             STORAGE_KEYS.ALL_CACHE,
             STORAGE_KEYS.TOOLS_CACHE,
             STORAGE_KEYS.COLLECTIONS_CACHE,
-            STORAGE_KEYS.CACHE_TIME,
-            STORAGE_KEYS.HOMEPAGE_TAGS
+            STORAGE_KEYS.CACHE_TIME
         ]);
         homepageBookmarks = [];
         allBookmarks = [];
         toolsBookmarks = [];
         collections = [];
         searchPool = [];
-        homepageTags = ['homepage'];
         renderToolsDock([]);
-        closeModal();
         showSetupState();
+        showRaindropConnection(false);
+        tokenInput.value = '';
+        raindropFeedback.textContent = '';
+        raindropSetupToggle.focus();
     }
 });
 
@@ -1162,12 +1361,11 @@ refreshBtn.addEventListener('click', async () => {
     const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
     const token = stored[STORAGE_KEYS.TOKEN];
     if (!token) {
-        openModal();
+        openModal('connectionsTab', true);
         return;
     }
 
-    refreshBtn.style.opacity = '0.5';
-    refreshBtn.style.pointerEvents = 'none';
+    refreshBtn.disabled = true;
 
     try {
         const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
@@ -1211,28 +1409,137 @@ refreshBtn.addEventListener('click', async () => {
     } catch (err) {
         alert(`Refresh failed: ${err.message}`);
     } finally {
-        refreshBtn.style.opacity = '1';
-        refreshBtn.style.pointerEvents = 'auto';
+        refreshBtn.disabled = false;
     }
 });
 
-// 12. Background Switcher
+// 12. Background Switcher & Local Custom Background
+function updateCustomBgUI() {
+    if (!customBgStatus || !resetBgBtn) return;
+    if (customBgDataUrl) {
+        customBgStatus.textContent = `Active: ${customBgName || 'Custom local image'}`;
+        resetBgBtn.style.display = 'inline-block';
+    } else {
+        customBgStatus.textContent = 'Using built-in wallpapers';
+        resetBgBtn.style.display = 'none';
+    }
+}
+
+function applyCustomBackground(dataUrl, fileName) {
+    customBgDataUrl = dataUrl;
+    customBgName = fileName || 'Custom local image';
+    document.body.style.backgroundImage = `url('${dataUrl}')`;
+    updateCustomBgUI();
+}
+
+function clearCustomBackground() {
+    customBgDataUrl = '';
+    customBgName = '';
+    chrome.storage.local.remove([STORAGE_KEYS.CUSTOM_BG, STORAGE_KEYS.CUSTOM_BG_NAME]);
+    setBackground(currentBgIndex);
+    updateCustomBgUI();
+}
+
 function setBackground(index) {
     currentBgIndex = (index + BACKGROUNDS.length) % BACKGROUNDS.length;
     document.body.style.backgroundImage = `url('${BACKGROUNDS[currentBgIndex]}')`;
     chrome.storage.local.set({ [STORAGE_KEYS.BG_INDEX]: currentBgIndex });
 }
 
+function compressImageDataUrl(dataUrl, maxDim = 2560, quality = 0.88) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+                const ratio = Math.min(maxDim / width, maxDim / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                reject(new Error('Canvas unavailable'));
+                return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            const webpUrl = canvas.toDataURL('image/webp', quality);
+            resolve(webpUrl.startsWith('data:image/webp') ? webpUrl : canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => reject(new Error('Failed to decode image'));
+        img.src = dataUrl;
+    });
+}
+
+chooseBgBtn?.addEventListener('click', () => {
+    customBgInput?.click();
+});
+
+resetBgBtn?.addEventListener('click', () => {
+    clearCustomBackground();
+});
+
+customBgInput?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    customBgInput.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+        alert('Please select a valid image file.');
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+        try {
+            let finalDataUrl = reader.result;
+            const isAnimatedOrVector = file.type === 'image/gif' || file.type === 'image/svg+xml';
+            if (!isAnimatedOrVector && file.size > 2 * 1024 * 1024) {
+                finalDataUrl = await compressImageDataUrl(finalDataUrl);
+            }
+
+            chrome.storage.local.set(
+                {
+                    [STORAGE_KEYS.CUSTOM_BG]: finalDataUrl,
+                    [STORAGE_KEYS.CUSTOM_BG_NAME]: file.name
+                },
+                () => {
+                    if (chrome.runtime.lastError) {
+                        alert(`Could not save background image: ${chrome.runtime.lastError.message}`);
+                        return;
+                    }
+                    applyCustomBackground(finalDataUrl, file.name);
+                }
+            );
+        } catch (err) {
+            alert(`Failed to load image: ${err.message}`);
+        }
+    };
+    reader.onerror = () => alert('Failed to read the selected file.');
+    reader.readAsDataURL(file);
+});
+
 prevBgBtn?.addEventListener('click', () => {
+    if (customBgDataUrl) {
+        clearCustomBackground();
+        return;
+    }
     setBackground(currentBgIndex - 1);
 });
 
 nextBgBtn?.addEventListener('click', () => {
+    if (customBgDataUrl) {
+        clearCustomBackground();
+        return;
+    }
     setBackground(currentBgIndex + 1);
 });
 
 // 13. Initialize
 async function init() {
+    viewMode = (await dashboardPreferencesReady).bookmarkView;
     const stored = await getStoredData([
         STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.HOMEPAGE_CACHE,
@@ -1240,6 +1547,8 @@ async function init() {
         STORAGE_KEYS.TOOLS_CACHE,
         STORAGE_KEYS.COLLECTIONS_CACHE,
         STORAGE_KEYS.BG_INDEX,
+        STORAGE_KEYS.CUSTOM_BG,
+        STORAGE_KEYS.CUSTOM_BG_NAME,
         STORAGE_KEYS.GLASS_THEME,
         STORAGE_KEYS.TIME_FORMAT,
         STORAGE_KEYS.DOCK_POSITION,
@@ -1272,9 +1581,14 @@ async function init() {
         homepageTags = ['homepage'];
     }
 
-    // Restore saved background
+    // Restore saved background (custom local image takes precedence)
     if (typeof stored[STORAGE_KEYS.BG_INDEX] === 'number') {
-        setBackground(stored[STORAGE_KEYS.BG_INDEX]);
+        currentBgIndex = (stored[STORAGE_KEYS.BG_INDEX] + BACKGROUNDS.length) % BACKGROUNDS.length;
+    }
+    if (stored[STORAGE_KEYS.CUSTOM_BG]) {
+        applyCustomBackground(stored[STORAGE_KEYS.CUSTOM_BG], stored[STORAGE_KEYS.CUSTOM_BG_NAME]);
+    } else {
+        setBackground(currentBgIndex);
     }
 
     // Preload wallpapers in idle/background for zero-flicker cycling
@@ -1288,7 +1602,7 @@ async function init() {
 
     // 1. Instant Cache Render
     if (stored[STORAGE_KEYS.HOMEPAGE_CACHE]) {
-        homepageBookmarks = stored[STORAGE_KEYS.HOMEPAGE_CACHE];
+        homepageBookmarks = stored[STORAGE_KEYS.HOMEPAGE_CACHE].filter(isHomepageBookmark);
     }
     if (stored[STORAGE_KEYS.ALL_CACHE]) {
         allBookmarks = stored[STORAGE_KEYS.ALL_CACHE];
@@ -1360,7 +1674,7 @@ async function init() {
                     <button class="btn-primary" id="retryBtn">Open Settings</button>
                 </div>
             `;
-            document.getElementById('retryBtn')?.addEventListener('click', openModal);
+            document.getElementById('retryBtn')?.addEventListener('click', () => openModal('connectionsTab'));
         }
     }
 }

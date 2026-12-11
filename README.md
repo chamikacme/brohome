@@ -69,3 +69,21 @@ git pull
 
 Then go to `chrome://extensions` and click the **Reload** (circular arrow) button on the BroHome card. All your settings and bookmarks stay preserved!
 
+
+## Package Google Tasks for multiple users
+
+Create a **Desktop app** OAuth client in Google Cloud and download its JSON.
+Save it as `google-tasks-client.json` beside `manifest.json` in the unpacked
+extension or in your distribution package. This file is ignored by Git
+and should have Google's `installed` credential format.
+
+Reload BroHome. Google Tasks uses the packaged client automatically and
+shows the manual OAuth fields only when that file is missing or invalid.
+Users can generate an authorization URL and approve access for their own
+Google accounts. Their access and refresh tokens stay in their browser
+profiles.
+
+Desktop OAuth clients are public clients. Anyone with the extension
+package can read its client credentials. Use a Desktop app credential
+dedicated to BroHome, and keep confidential Web application credentials
+on a server. BroHome uses PKCE for the authorization code exchange.

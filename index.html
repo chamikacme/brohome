@@ -10,6 +10,17 @@
 </head>
 
 <body>
+    <svg class="action-icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-add" viewBox="0 0 24 24">
+            <path d="M12 5v14M5 12h14"/>
+        </symbol>
+        <symbol id="icon-cancel" viewBox="0 0 24 24">
+            <path d="m6 6 12 12M18 6 6 18"/>
+        </symbol>
+        <symbol id="icon-delete" viewBox="0 0 24 24">
+            <path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5"/>
+        </symbol>
+    </svg>
     <div class="background-overlay"></div>
 
     <main class="container">
@@ -17,41 +28,91 @@
         <header class="header">
             <h1 class="clock" id="clock">--:--</h1>
             <p class="date" id="date">Loading...</p>
+            <!-- Search Bar -->
+            <div class="search-wrapper">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="text" id="searchInput" class="search-input" placeholder="Search bookmarks" aria-label="Search bookmarks" autocomplete="off" spellcheck="false">
+                <kbd class="search-shortcut" aria-hidden="true">/</kbd>
+            </div>
         </header>
 
-        <!-- Search Bar -->
-        <div class="search-wrapper">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="text" id="searchInput" class="search-input" placeholder="Search bookmarks (Press '/' to focus)..." aria-label="Search bookmarks" autocomplete="off" spellcheck="false">
-        </div>
+        <div class="dashboard-content">
+            <section class="dashboard-bookmarks" aria-labelledby="bookmarkHeading">
+                <!-- Section Title & Actions -->
+                <div class="section-header">
+                    <div class="bookmark-heading">
+                        <h2 class="section-title" id="bookmarkHeading">Quick Access</h2>
+                        <span class="collection-badge" id="bookmarkCount" hidden></span>
+                    </div>
+                    <div class="section-actions">
+                        <button id="toggleViewBtn" class="action-btn" title="Toggle view">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="7" height="7"></rect>
+                                <rect x="14" y="3" width="7" height="7"></rect>
+                                <rect x="14" y="14" width="7" height="7"></rect>
+                                <rect x="3" y="14" width="7" height="7"></rect>
+                            </svg>
+                            <span id="toggleViewText">Show all</span>
+                        </button>
+                        <button id="refreshBtn" class="refresh-btn" title="Refresh bookmarks from Raindrop">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                            </svg>
+                            Sync
+                        </button>
+                    </div>
+                </div>
 
-        <!-- Section Title & Actions -->
-        <div class="section-header">
-            <span class="section-title">Homepage</span>
-            <div class="section-actions">
-                <button id="toggleViewBtn" class="action-btn" title="Toggle view">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="3" width="7" height="7"></rect>
-                        <rect x="14" y="3" width="7" height="7"></rect>
-                        <rect x="14" y="14" width="7" height="7"></rect>
-                        <rect x="3" y="14" width="7" height="7"></rect>
-                    </svg>
-                    <span id="toggleViewText">Show all</span>
-                </button>
-                <button id="refreshBtn" class="refresh-btn" title="Refresh bookmarks from Raindrop">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-                    </svg>
-                    Sync
-                </button>
-            </div>
-        </div>
+                <!-- Bookmarks Container -->
+                <div id="bookmarkContainer" class="bookmark-container"></div>
+            </section>
 
-        <!-- Bookmarks Container -->
-        <div id="bookmarkContainer" class="bookmark-container"></div>
+            <aside id="googleTasksPanel" class="google-tasks-panel" aria-labelledby="googleTasksHeading" hidden>
+                <header class="google-tasks-header">
+                    <svg class="google-tasks-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+                    </svg>
+                    <h2 id="googleTasksHeading" class="google-tasks-heading">Google Tasks</h2>
+                    <span id="googleTasksCount" class="google-tasks-count"></span>
+                    <div class="google-tasks-actions">
+                        <button id="googleTasksNew" class="btn-primary control-icon" type="button" aria-label="New task" title="New task" aria-expanded="false" aria-controls="googleTasksForm" data-google-tasks-action><svg class="action-icon" aria-hidden="true"><use href="#icon-add"/></svg></button>
+                        <button id="googleTasksSync" class="refresh-btn control-icon" type="button" aria-label="Sync Google Tasks" title="Sync Google Tasks" data-google-tasks-action>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                            </svg>
+                        </button>
+                        <button id="googleTasksPanelToggle" class="action-btn control-icon" type="button" aria-expanded="true" aria-controls="googleTasksBody" aria-label="Collapse Tasks panel" title="Collapse Tasks panel">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                    </div>
+                </header>
+                <div id="googleTasksBody" class="google-tasks-body">
+                    <select id="googleTasksList" class="form-input" aria-label="Task list" data-google-tasks-action>
+                        <option value="@default">Default list</option>
+                    </select>
+                    <form id="googleTasksForm" class="google-tasks-form" hidden>
+                        <div class="google-tasks-compose">
+                            <input id="googleTasksTitle" class="form-input" type="text" aria-label="Task title" placeholder="Add a task" maxlength="1024" required>
+                            <button class="btn-primary control-icon" type="submit" aria-label="Add task" title="Add task" data-google-tasks-action><svg class="action-icon" aria-hidden="true"><use href="#icon-add"/></svg></button>
+                            <button id="googleTasksCancel" class="action-btn control-icon" type="button" aria-label="Cancel new task" title="Cancel new task"><svg class="action-icon" aria-hidden="true"><use href="#icon-cancel"/></svg></button>
+                        </div>
+                        <details id="googleTasksDueOptions" class="google-tasks-due-options">
+                            <summary>Due date</summary>
+                            <input id="googleTasksDue" class="form-input" type="date" aria-label="Due date (optional)">
+                        </details>
+                    </form>
+                    <p id="googleTasksPanelStatus" class="google-tasks-status" role="status"></p>
+                    <ul id="googleTasksRows" class="google-tasks-rows" aria-label="Open tasks"></ul>
+                    <details id="googleTasksCompleted" class="google-tasks-completed" hidden>
+                        <summary id="googleTasksCompletedSummary">Completed</summary>
+                        <ul id="googleTasksCompletedRows" class="google-tasks-rows" aria-label="Completed tasks"></ul>
+                    </details>
+                </div>
+            </aside>
+        </div>
     </main>
 
     <!-- iOS Style Bottom Dock for #tools Bookmarks -->
@@ -71,7 +132,7 @@
                 <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
         </button>
-        <button id="settingsFab" class="control-btn settings-btn" title="Raindrop Settings">
+        <button id="settingsFab" class="control-btn settings-btn" title="BroHome Settings">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -82,68 +143,190 @@
     <!-- Settings Modal -->
     <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <div class="modal-content">
-            <h2 class="modal-title" id="modalTitle">BroHome Settings</h2>
-            <p class="modal-desc">
-                Customize your home tab appearance and connect Raindrop.io.
-            </p>
-
-            <div class="form-group">
-                <label for="glassToneSelect" class="form-label">Glass Tone</label>
-                <select id="glassToneSelect" class="form-input">
-                    <option value="dark">Dark Glass (Frosted Midnight)</option>
-                    <option value="light">Light Glass (Frosted Day)</option>
-                </select>
+            <div class="modal-header">
+                <h2 class="modal-title" id="modalTitle">BroHome Settings</h2>
+                <button id="settingsCloseBtn" class="btn-secondary control-icon" type="button" aria-label="Close settings" title="Close settings"><svg class="action-icon" aria-hidden="true"><use href="#icon-cancel"/></svg></button>
+            </div>
+            <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+                <button id="appearanceTab" type="button" role="tab" aria-selected="true" aria-controls="appearanceSettings">Appearance</button>
+                <button id="dashboardTab" type="button" role="tab" aria-selected="false" aria-controls="dashboardSettings" tabindex="-1">Dashboard</button>
+                <button id="connectionsTab" type="button" role="tab" aria-selected="false" aria-controls="connectionSettings" tabindex="-1">Connections</button>
             </div>
 
-            <div class="form-group">
-                <label for="timeFormatSelect" class="form-label">Time Format</label>
-                <select id="timeFormatSelect" class="form-input">
-                    <option value="24">24-Hour (14:30)</option>
-                    <option value="12">12-Hour (2:30 PM)</option>
-                </select>
+            <div class="modal-body">
+                <!-- Appearance Section -->
+                <section class="settings-section" id="appearanceSettings" role="tabpanel" aria-labelledby="appearanceTab">
+                    <div class="settings-grid">
+                        <fieldset id="glassToneChoices" class="preference-choices">
+                            <legend class="form-label">Glass tone</legend>
+                            <div class="choice-control">
+                                <label><input type="radio" name="glassToneChoices" value="dark" checked><span>Dark glass</span></label>
+                                <label><input type="radio" name="glassToneChoices" value="light"><span>Light glass</span></label>
+                            </div>
+                        </fieldset>
+
+                        <fieldset id="timeFormatChoices" class="preference-choices">
+                            <legend class="form-label">Time format</legend>
+                            <div class="choice-control">
+                                <label><input type="radio" name="timeFormatChoices" value="24" checked><span>24-hour</span></label>
+                                <label><input type="radio" name="timeFormatChoices" value="12"><span>12-hour</span></label>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Background Image</label>
+                        <div class="custom-bg-card">
+                            <span id="customBgStatus" class="custom-bg-status">Using built-in wallpapers</span>
+                            <div class="custom-bg-row">
+                                <input type="file" id="customBgInput" accept="image/*" style="display: none;">
+                                <button type="button" id="chooseBgBtn" class="btn-secondary">Choose Image...</button>
+                                <button type="button" id="resetBgBtn" class="btn-secondary" style="display: none;">Reset</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <div class="range-heading">
+                            <label for="wallpaperDimmingInput" class="form-label">Wallpaper dimming</label>
+                            <output id="wallpaperDimmingValue" for="wallpaperDimmingInput">55%</output>
+                        </div>
+                        <input type="range" id="wallpaperDimmingInput" min="0" max="100" value="55">
+                    </div>
+                </section>
+
+                <!-- Layout & Bookmarks Section -->
+                <section class="settings-section" id="dashboardSettings" role="tabpanel" aria-labelledby="dashboardTab" hidden>
+                    <div class="settings-grid">
+                        <fieldset id="bookmarkDensityChoices" class="preference-choices">
+                            <legend class="form-label">Bookmark density</legend>
+                            <div class="choice-control">
+                                <label><input type="radio" name="bookmarkDensityChoices" value="compact" checked><span>Compact</span></label>
+                                <label><input type="radio" name="bookmarkDensityChoices" value="comfortable"><span>Comfortable</span></label>
+                            </div>
+                        </fieldset>
+                        <fieldset id="defaultBookmarkViewChoices" class="preference-choices">
+                            <legend class="form-label">Default bookmark view</legend>
+                            <div class="choice-control">
+                                <label><input type="radio" name="defaultBookmarkViewChoices" value="homepage" checked><span>Quick Access</span></label>
+                                <label><input type="radio" name="defaultBookmarkViewChoices" value="all"><span>All Collections</span></label>
+                            </div>
+                        </fieldset>
+                        <div class="form-group">
+                            <label for="tasksVisibilitySelect" class="form-label">Tasks panel</label>
+                            <select id="tasksVisibilitySelect" class="form-input">
+                                <option value="visible">Open</option>
+                                <option value="collapsed">Start collapsed</option>
+                                <option value="hidden">Hidden</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="completedTasksSelect" class="form-label">Completed tasks</label>
+                            <select id="completedTasksSelect" class="form-input">
+                                <option value="collapsed">Start collapsed</option>
+                                <option value="expanded">Start expanded</option>
+                                <option value="hidden">Hidden</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="dockPositionSelect" class="form-label">Tools Dock Position</label>
+                        <select id="dockPositionSelect" class="form-input">
+                            <option value="bottom">Bottom (Default)</option>
+                            <option value="left">Left</option>
+                            <option value="right">Right</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="range-heading"><label class="form-label" for="customTagInput">Homepage Tags</label><span id="selectedTagCount"></span></div>
+
+                        <div class="add-custom-tag-row">
+                            <input type="text" id="customTagInput" class="form-input custom-tag-input" placeholder="Find or add a tag">
+                            <button type="button" id="addCustomTagBtn" class="btn-secondary control-icon" aria-label="Add homepage tag" title="Add homepage tag"><svg class="action-icon" aria-hidden="true"><use href="#icon-add"/></svg></button>
+                        </div>
+                        <div id="tagChipsContainer" class="tag-chips-container">
+                            <div style="font-size: 0.8rem; opacity: 0.6; padding: 4px;">Loading tags...</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="settings-section" id="connectionSettings" role="tabpanel" aria-labelledby="connectionsTab" hidden>
+                    <section class="settings-section">
+                        <header class="connection-row">
+                            <div><h3>Raindrop.io</h3><p id="raindropConnectionStatus" class="connection-status">Disconnected</p></div>
+                            <button type="button" id="raindropSetupToggle" class="btn-primary" aria-controls="raindropSetup" aria-expanded="false">Connect</button>
+                            <button type="button" id="disconnectBtn" class="btn-danger" hidden>Disconnect</button>
+                        </header>
+                        <div id="raindropSetup" class="connection-setup" hidden>
+                            <div class="form-group">
+                                <label for="tokenInput" class="form-label">Personal Test Token</label>
+                                <input type="password" id="tokenInput" class="form-input" placeholder="Paste your token here">
+                                <span class="form-hint">
+                                Generate under <a href="https://app.raindrop.io/settings/integrations" target="_blank">Raindrop Settings &rarr; Integrations &rarr; For Developers</a>.
+                                </span>
+                            </div>
+                            <button type="button" id="raindropConnectBtn" class="btn-primary">Save connection</button>
+                        </div>
+                        <p id="raindropConnectionFeedback" class="google-tasks-status" role="status"></p>
+                    </section>
+                    <section class="settings-section">
+                        <header class="connection-row">
+                            <div><h3>Google Tasks</h3><p id="googleConnectionStatus" class="connection-status">Disconnected</p></div>
+                            <button type="button" id="googleTasksSetupToggle" class="btn-primary" aria-controls="googleTasksSetup" aria-expanded="false">Connect</button>
+                            <button id="googleTasksDisconnect" type="button" class="btn-danger" data-google-tasks-action hidden>Disconnect</button>
+                        </header>
+                        <div id="googleTasksSetup" class="connection-setup" hidden>
+                            <div id="googleTasksCredentials" class="google-tasks-credentials" hidden>
+                                <div class="form-group">
+                                    <label class="form-label" for="googleTasksClientId">OAuth Client ID</label>
+                                    <input id="googleTasksClientId" class="form-input" type="text" autocomplete="off" spellcheck="false">
+                                </div>
+                                <div class="settings-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="googleTasksRedirect">Redirect URI</label>
+                                        <input id="googleTasksRedirect" class="form-input" type="url" autocomplete="off" spellcheck="false">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="googleTasksSecret">Client secret (if required)</label>
+                                        <input id="googleTasksSecret" class="form-input" type="password" autocomplete="off">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <button id="googleTasksGenerate" type="button" class="btn-secondary" data-google-tasks-action>Generate &amp; Copy Auth URL</button>
+                                <label class="form-label" for="googleTasksAuthUrl">Authorization URL</label>
+                                <div class="google-tasks-copy">
+                                    <input id="googleTasksAuthUrl" class="form-input" type="url" readonly>
+                                    <button id="googleTasksCopy" type="button" class="btn-secondary" data-google-tasks-action>Copy</button>
+                                </div>
+                                <span class="form-hint">Open this URL in the browser where your Google account is signed in. Approve access, then copy the redirected address from the address bar, even if the page fails to load.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="googleTasksPasted">Paste Redirect URL or Code</label>
+                                <input id="googleTasksPasted" class="form-input" type="text" autocomplete="off" spellcheck="false">
+                                <span class="form-hint">Use the full URL when available so BroHome can verify the OAuth state.</span>
+                            </div>
+                            <div class="google-tasks-copy">
+                                <button id="googleTasksConnect" type="button" class="btn-primary" data-google-tasks-action>Complete Connection</button>
+                            </div>
+                        </div>
+                        <p id="googleTasksSettingsStatus" class="google-tasks-status" role="status"></p>
+                    </section>
+                </section>
             </div>
 
-            <div class="form-group">
-                <label for="dockPositionSelect" class="form-label">Tools Dock Position</label>
-                <select id="dockPositionSelect" class="form-input">
-                    <option value="bottom">Bottom (Default)</option>
-                    <option value="left">Left</option>
-                    <option value="right">Right</option>
-                </select>
-            </div>
-
-            <!-- Homepage Tags Selector -->
-            <div class="form-group">
-                <label class="form-label">Homepage Tags</label>
-                <div class="tag-selector-desc">Select tags to display on your homepage:</div>
-                <div id="tagChipsContainer" class="tag-chips-container">
-                    <div style="font-size: 0.8rem; opacity: 0.6; padding: 4px;">Loading tags...</div>
-                </div>
-                <div class="add-custom-tag-row">
-                    <input type="text" id="customTagInput" class="form-input custom-tag-input" placeholder="Add custom tag (e.g. favorites)...">
-                    <button type="button" id="addCustomTagBtn" class="btn-secondary add-tag-btn">+ Add</button>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="tokenInput" class="form-label">Raindrop Personal Test Token</label>
-                <input type="password" id="tokenInput" class="form-input" placeholder="Paste your token here">
-                <span style="font-size: 0.78rem; opacity: 0.7; margin-top: 4px;">
-                    Generate under <a href="https://app.raindrop.io/settings/integrations" target="_blank">Raindrop Settings &rarr; Integrations &rarr; For Developers</a>.
-                </span>
-            </div>
-
-            <div class="modal-actions">
-                <button id="disconnectBtn" class="btn-danger" style="display: none;">Disconnect Raindrop</button>
+            <div class="modal-actions" id="preferenceActions">
                 <div class="modal-actions-right">
-                    <button id="modalCloseBtn" class="btn-secondary">Cancel</button>
-                    <button id="modalSaveBtn" class="btn-primary">Save Preferences</button>
+                    <button id="modalCloseBtn" class="btn-secondary" type="button">Cancel</button>
+                    <button id="modalSaveBtn" class="btn-primary" type="button" disabled>Save Preferences</button>
                 </div>
             </div>
         </div>
     </div>
 
     <script src="app.js"></script>
+    <script src="google-tasks.js"></script>
+    <script src="google-tasks-ui.js"></script>
 </body>
 
 </html>

@@ -24,6 +24,8 @@
         "storage"
     ],
     "host_permissions": [
-        "https://api.raindrop.io/*"
+        "https://api.raindrop.io/*",
+        "https://tasks.googleapis.com/*",
+        "https://oauth2.googleapis.com/*"
     ]
 }

@@ -12,3 +12,6 @@ desktop.ini
 temp*
 *.log
 
+
+# Packaged Google Desktop OAuth client configuration
+/google-tasks-client.json
