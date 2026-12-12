@@ -1,0 +1,363 @@
+.dashboard-sidebar {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.dashboard-sidebar:not(:has(.google-tasks-panel:not([hidden]))),
+.notes-panel [hidden],
+.note-editor-page [hidden] {
+    display: none;
+}
+
+.notes-panel {
+    container-type: inline-size;
+}
+
+.notes-panel .google-tasks-status:not(:empty) {
+    margin: 0 0 12px;
+}
+
+.notes-search {
+    margin-block-end: 8px;
+}
+
+.notes-rows {
+    list-style: none;
+    max-height: 24rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.notes-rows:not(:empty) {
+    margin-top: 8px;
+}
+
+.notes-rows li {
+    border-top: 1px solid var(--border-color);
+}
+
+.note-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 6px;
+    align-items: baseline;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-size);
+    padding: 4px 6px 4px 0;
+    border: 0;
+    border-radius: var(--control-radius);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.note-open:hover {
+    background: var(--btn-bg-hover);
+}
+
+.note-open:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.note-title {
+    grid-column: 1;
+    grid-row: 1;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.note-pin-indicator {
+    width: 13px;
+    height: 13px;
+    margin-inline-end: 4px;
+    vertical-align: -2px;
+    color: var(--accent);
+}
+
+#notePreviewMenu[data-pinned="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.note-preview {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.note-open time {
+    grid-column: 2;
+    grid-row: 1;
+    white-space: nowrap;
+}
+
+.note-preview,
+.note-open time {
+    color: var(--card-text-dim);
+    font-size: var(--type-caption);
+    overflow-wrap: anywhere;
+}
+
+@container (max-width: 285px) {
+    .note-title {
+        grid-column: 1 / -1;
+    }
+
+    .note-preview {
+        grid-column: 1;
+    }
+
+    .note-open time {
+        grid-row: 2;
+    }
+}
+
+.note-preview-dialog {
+    --control-text: var(--modal-text);
+    width: min(44rem, calc(100% - 32px));
+    max-height: min(48rem, calc(100dvh - 32px));
+    margin: auto;
+    padding: clamp(16px, 4vw, 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--modal-bg);
+    color: var(--modal-text);
+}
+
+.note-preview-dialog::backdrop {
+    background: rgb(0 0 0 / 0.55);
+}
+
+.note-preview-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 12px;
+}
+
+.note-preview-header h2 {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--type-subheading);
+}
+
+.note-preview-dialog .note-formatted-surface,
+.note-preview-dialog .note-rich-content {
+    min-height: 0;
+}
+
+.note-preview-dialog .google-tasks-status:not(:empty) {
+    margin-block-end: 12px;
+}
+
+.note-editor-page {
+    --control-text: var(--modal-text);
+    background: var(--modal-bg);
+    color: var(--modal-text);
+    color-scheme: dark;
+}
+
+[data-theme="light"] .note-editor-page {
+    color-scheme: light;
+}
+
+.note-editor-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px clamp(16px, 5vw, 64px);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.note-back {
+    text-decoration: none;
+}
+
+.note-editor-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.note-editor-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    width: min(100%, 56rem);
+    padding: clamp(20px, 5vw, 48px) clamp(16px, 5vw, 48px) 24px;
+}
+
+.note-editor-status {
+    color: var(--modal-desc);
+    font-size: var(--type-caption);
+    min-height: 1.45em;
+    margin-bottom: 12px;
+}
+
+.note-editor-form {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.note-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.note-editor-modes {
+    display: flex;
+    gap: 4px;
+}
+
+.note-formatting {
+    display: flex;
+    min-width: 0;
+    margin-inline-start: auto;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.note-format-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.note-format-group + .note-format-group {
+    border-inline-start: 1px solid var(--border-color);
+    padding-inline-start: 7px;
+}
+
+.note-formatting select {
+    width: auto;
+    min-width: 128px;
+}
+
+.note-editor-modes button[aria-pressed="true"],
+.note-formatting button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+    color: var(--accent);
+}
+
+.note-formatted-surface {
+    flex: 1;
+    min-height: 18rem;
+    padding: clamp(16px, 4vw, 28px);
+    overflow-x: auto;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--border-color);
+    border-radius: var(--control-radius);
+    background: var(--field-bg);
+    line-height: 1.65;
+}
+
+.note-rich-content {
+    min-height: 18rem;
+    outline: 0;
+    white-space: pre-wrap;
+}
+
+.note-formatted-surface:focus-within {
+    border-color: var(--accent);
+}
+
+.note-rich-content[contenteditable="true"]:has(> p:only-child > br.ProseMirror-trailingBreak):not(:focus)::before {
+    content: attr(data-placeholder);
+    color: var(--modal-desc);
+    float: left;
+    height: 0;
+    pointer-events: none;
+}
+
+.note-image-caption {
+    color: var(--modal-desc);
+    font-style: italic;
+}
+
+.note-rich-content > * + * {
+    margin-block-start: 1em;
+}
+
+.note-formatted-surface :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.25;
+}
+
+.note-formatted-surface :is(ul, ol) {
+    padding-inline-start: 1.5em;
+}
+
+.note-formatted-surface blockquote {
+    padding-inline-start: 1em;
+    border-inline-start: 3px solid var(--accent);
+    color: var(--modal-desc);
+}
+
+.note-formatted-surface a {
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.note-formatted-surface :is(code, pre) {
+    background: var(--btn-bg);
+    border-radius: 4px;
+    font-family: ui-monospace, Consolas, monospace;
+}
+
+.note-formatted-surface code {
+    padding: 0.12em 0.3em;
+}
+
+.note-formatted-surface pre {
+    padding: 12px;
+    overflow: auto;
+}
+
+.note-formatted-surface pre code {
+    padding: 0;
+}
+
+.note-formatted-surface table {
+    border-collapse: collapse;
+}
+
+.note-formatted-surface :is(th, td) {
+    padding: 0.4em 0.65em;
+    border: 1px solid var(--border-color);
+}
+
+.note-formatted-surface hr {
+    border: 0;
+    border-top: 1px solid var(--border-color);
+}
+
+.note-editor-title.form-input {
+    min-height: 56px;
+    font-size: clamp(21px, 4vw, 30px);
+    font-weight: 650;
+}
+
+.note-editor-content.form-input {
+    flex: 1;
+    min-height: 18rem;
+    padding: 16px;
+    resize: vertical;
+    font: 15px/1.7 ui-monospace, Consolas, monospace;
+    tab-size: 4;
+}

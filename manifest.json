@@ -20,12 +20,17 @@
     "chrome_url_overrides": {
         "newtab": "index.html"
     },
+    "background": {
+        "service_worker": "deletion-worker.js"
+    },
     "permissions": [
-        "storage"
+        "storage",
+        "alarms"
     ],
     "host_permissions": [
         "https://api.raindrop.io/*",
         "https://tasks.googleapis.com/*",
+        "https://www.googleapis.com/*",
         "https://oauth2.googleapis.com/*"
     ]
 }

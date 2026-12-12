@@ -6,6 +6,10 @@
     const panelToggle = element('googleTasksPanelToggle');
     const listSelect = element('googleTasksList');
     const rows = element('googleTasksRows');
+    const showMore = element('googleTasksShowMore');
+    const initialTaskLimit = 4;
+    let showAllTasks = false;
+    let queuedDeletes = [];
     const completed = element('googleTasksCompleted');
     const completedRows = element('googleTasksCompletedRows');
     const completedSummary = element('googleTasksCompletedSummary');
@@ -15,6 +19,8 @@
     const form = element('googleTasksForm');
     const title = element('googleTasksTitle');
     const due = element('googleTasksDue');
+    const submit = element('googleTasksSubmit');
+    let editingTask;
     const clientId = element('googleTasksClientId');
     const secret = element('googleTasksSecret');
     const credentials = element('googleTasksCredentials');
@@ -27,11 +33,15 @@
     const connectionStatus = element('googleConnectionStatus');
     const panelStatus = element('googleTasksPanelStatus');
     const settingsStatus = element('googleTasksSettingsStatus');
+    const syncButton = element('googleTasksSync');
+    const updateSyncStatus = createSyncStatus(element('tasksSyncStatus'));
     let busy = false;
+    let syncing = false;
     let rendered;
     let packagedClient;
     let visibilityPreference;
     let completedPreference;
+    let listModePreference = 'collapse';
 
     function setPanelOpen(open) {
         body.hidden = !open;
@@ -50,6 +60,10 @@
             completedPreference = preferences.completedTasks;
             completed.open = completedPreference === 'expanded';
         }
+        if (listModePreference !== preferences.tasksListMode) {
+            listModePreference = preferences.tasksListMode || 'collapse';
+            showAllTasks = listModePreference === 'all';
+        }
     }
 
     panelToggle.addEventListener('click', () => setPanelOpen(body.hidden));
@@ -61,7 +75,7 @@
     function setSetupOpen(open) {
         setup.hidden = !open;
         setupToggle.setAttribute('aria-expanded', String(open));
-        setupToggle.textContent = open ? 'Cancel' : 'Connect';
+        setupToggle.textContent = open ? 'Cancel' : rendered?.auth ? 'Authorize Drive' : 'Connect';
     }
 
     setupToggle.addEventListener('click', () => {
@@ -69,14 +83,23 @@
         if (!setup.hidden) (packagedClient ? element('googleTasksGenerate') : clientId).focus();
     });
     function render(snapshot, focus = document.activeElement) {
+        BroHomeRowMenu.close();
+        if (rendered?.listId !== snapshot.listId || !snapshot.auth ||
+            rendered?.auth?.connectionId !== snapshot.auth?.connectionId) {
+            showAllTasks = false;
+            setComposerOpen(false, null, false);
+        }
         rendered = snapshot;
         panel.hidden = !snapshot.auth || visibilityPreference === 'hidden';
         const connected = Boolean(snapshot.auth);
         disconnect.hidden = !connected;
-        setupToggle.hidden = connected;
+        const needsDrive = connected && !googleTasks.hasDriveScope(snapshot.auth);
+        setupToggle.hidden = connected && !needsDrive;
+        setupToggle.textContent = !setup.hidden ? 'Cancel' : needsDrive ? 'Authorize Drive' : 'Connect';
+        element('googleDriveUpgrade').hidden = !needsDrive;
         connectionStatus.textContent = connected ? 'Connected' : snapshot.pending ? 'Authorization pending' : 'Disconnected';
         connectionStatus.dataset.connected = String(connected);
-        if (connected && !setup.hidden) {
+        if (connected && !needsDrive && !setup.hidden) {
             setSetupOpen(false);
             if (setup.contains(focus) && document.getElementById('modalBackdrop').classList.contains('active')) {
                 disconnect.focus();
@@ -85,9 +108,12 @@
         for (const control of document.querySelectorAll('[data-google-tasks-action]')) {
             control.disabled = busy;
         }
+        title.disabled = due.disabled = busy;
+        renderSyncButton();
         element('googleTasksCopy').disabled = !authUrl.value || busy;
         element('googleTasksConnect').disabled = !snapshot.pending || busy;
         if (!snapshot.auth) {
+            showMore.hidden = true;
             rows.replaceChildren();
             completedRows.replaceChildren();
             completed.hidden = true;
@@ -105,14 +131,25 @@
         }
         listSelect.value = snapshot.listId;
 
+        const pendingIds = new Set(queuedDeletes.filter(entry => !entry.error && entry.kind === 'task' &&
+            entry.listId === snapshot.listId && entry.connectionId === (snapshot.auth.connectionId ?? null)).map(entry => entry.id));
         const openTasks = [];
         const completedTasks = [];
         for (const task of cached?.tasks || []) {
+            if (pendingIds.has(task.id)) continue;
             (task.status === 'completed' ? completedTasks : openTasks).push(task);
         }
         openTasks.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
         completedTasks.sort((a, b) => (b.completed || '').localeCompare(a.completed || ''));
         taskCount.textContent = cached ? `${openTasks.length} open` : '';
+        const moreCount = openTasks.length - initialTaskLimit;
+        const showAll = listModePreference === 'all' || showAllTasks;
+        if (moreCount <= 0) showAllTasks = false;
+        showMore.hidden = listModePreference === 'all' || moreCount <= 0;
+        showMore.disabled = busy;
+        showMore.textContent = showAllTasks ? 'Show fewer tasks' : `Show ${moreCount} more`;
+        showMore.setAttribute('aria-expanded', String(showAllTasks));
+        const visibleTasks = showAll ? openTasks : openTasks.slice(0, initialTaskLimit);
         completedSummary.textContent = `Completed (${completedTasks.length})`;
         completed.hidden = completedTasks.length === 0 || completedPreference === 'hidden';
 
@@ -121,7 +158,7 @@
         const openFragment = document.createDocumentFragment();
         const completedFragment = document.createDocumentFragment();
         let restoreFocus;
-        for (const task of completed.hidden ? openTasks : [...openTasks, ...completedTasks]) {
+        for (const task of completed.hidden ? visibleTasks : [...visibleTasks, ...completedTasks]) {
             const row = document.createElement('li');
             const label = document.createElement('label');
             const checkbox = document.createElement('input');
@@ -135,6 +172,7 @@
             ));
 
             const content = document.createElement('span');
+            content.className = 'google-tasks-task-content';
             const name = document.createElement('span');
             name.className = 'google-tasks-task-title';
             name.textContent = task.title || 'Untitled task';
@@ -151,57 +189,104 @@
                 date.textContent = formatted;
                 if (!checkbox.checked && date.dateTime <= today) {
                     date.className = 'google-tasks-urgent';
-                    date.textContent = date.dateTime === today ? 'Due today' : `Overdue · ${formatted}`;
+                    date.textContent = date.dateTime === today ? 'Today' : formatted;
+                    date.title = date.dateTime === today ? 'Due today' : `Overdue since ${formatted}`;
+                    date.setAttribute('aria-label', date.title);
                 }
                 content.append(date);
             }
 
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'action-btn control-icon task-delete-btn';
-            remove.innerHTML = '<svg class="action-icon" aria-hidden="true"><use href="#icon-delete"/></svg>';
-            remove.setAttribute('aria-label', `Delete ${name.textContent}`);
-            remove.disabled = busy;
-            remove.dataset.taskId = task.id;
-            remove.dataset.taskAction = 'delete';
-            remove.title = 'Delete task';
-            remove.addEventListener('click', () => mutate(
-                snapshot.listId, () => googleTasks.deleteTask(snapshot.listId, task.id), task.id
-            ));
-            row.append(remove);
+            const removeTask = async () => {
+                if (busy) return;
+                try {
+                    await deferredDeletions.enqueue({
+                        kind: 'task', id: task.id, title: name.textContent,
+                        listId: snapshot.listId, connectionId: snapshot.auth.connectionId
+                    });
+                } catch (error) {
+                    panelStatus.textContent = error.message;
+                }
+            };
+
+            const menu = document.createElement('button');
+            menu.type = 'button';
+            menu.className = 'action-btn control-icon task-menu-btn';
+            menu.innerHTML = '<svg class="action-icon" aria-hidden="true"><use href="#icon-more"/></svg>';
+            menu.setAttribute('aria-label', `More actions for ${name.textContent}`);
+            menu.setAttribute('aria-haspopup', 'menu');
+            menu.setAttribute('aria-expanded', 'false');
+            menu.disabled = busy;
+            menu.dataset.taskId = task.id;
+            menu.dataset.taskAction = 'menu';
+            menu.title = 'More actions';
+            menu.addEventListener('click', () => BroHomeRowMenu.open(menu, [
+                { label: 'Edit task', icon: '#icon-edit', action: () => setComposerOpen(true, task) },
+                { label: 'Delete task', icon: '#icon-delete', danger: true, action: removeTask }
+            ], `Actions for ${name.textContent}`));
+            row.append(label, menu);
             (checkbox.checked ? completedFragment : openFragment).append(row);
             if (task.id === taskId) {
                 restoreFocus = checkbox.checked && !completed.open
                     ? completedSummary
-                    : action === 'toggle' ? checkbox : remove;
+                    : action === 'toggle' ? checkbox : menu;
             }
         }
         rows.replaceChildren(openFragment);
         completedRows.replaceChildren(completedFragment);
         if (taskId && !panel.hidden && !body.hidden) (restoreFocus || (form.hidden ? newTask : title)).focus();
-        if (!cached) panelStatus.textContent = 'Loading tasks…';
+        if (!cached) panelStatus.textContent = snapshot.syncStatus?.error && snapshot.syncStatus.listId === snapshot.listId ? '' : 'Loading tasks…';
         else if (!openTasks.length) panelStatus.textContent = 'No open tasks.';
         else panelStatus.textContent = '';
     }
 
+    function renderSyncButton() {
+        syncButton.disabled = busy || syncing;
+        syncButton.toggleAttribute('data-syncing', syncing);
+        const state = rendered?.syncStatus;
+        updateSyncStatus(state?.listId === rendered?.listId ? state : null, syncing, Boolean(rendered?.auth));
+    }
+
     async function sync() {
-        const { auth, listId, cache } = await googleTasks.read();
-        if (!auth) return;
-        // Keep tasks available if list metadata fails to load.
-        const tasks = await googleTasks.fetchTasks(listId);
-        await googleTasks.cacheTasks(listId, tasks, cache?.lists || []);
-        const lists = await googleTasks.fetchLists();
-        await googleTasks.cacheTasks(listId, tasks, lists);
+        syncing = true;
+        renderSyncButton();
+        try {
+            const { auth, listId, cache, syncStatus } = await googleTasks.read();
+            if (!auth) return;
+            const key = googleTasks.keys.sync;
+            try {
+                // Keep tasks available if list metadata fails to load.
+                const tasks = await googleTasks.fetchTasks(listId);
+                await googleTasks.cacheTasks(listId, tasks, cache?.lists || []);
+                const lists = await googleTasks.fetchLists();
+                await googleTasks.cacheTasks(listId, tasks, lists);
+                await chrome.storage.local.set({ [key]: { listId, lastSyncedAt: Date.now() } });
+            } catch (error) {
+                const lastSyncedAt = syncStatus?.listId === listId ? syncStatus.lastSyncedAt : null;
+                await chrome.storage.local.set({ [key]: { listId, lastSyncedAt, error: error.message } });
+                throw error;
+            }
+        } finally {
+            syncing = false;
+            renderSyncButton();
+        }
+    }
+
+    async function syncFromPanel() {
+        try {
+            await sync();
+        } catch {
+            // The card displays the persisted sync error separately from task actions.
+        }
     }
 
     async function run(status, operation) {
         if (busy) return;
         busy = true;
         const focus = document.activeElement;
-        for (const control of document.querySelectorAll('[data-google-tasks-action], .google-tasks-rows button, .google-tasks-rows input')) {
+        for (const control of document.querySelectorAll('[data-google-tasks-action], #googleTasksForm input, .google-tasks-rows button, .google-tasks-rows input')) {
             control.disabled = true;
         }
-        status.textContent = 'Working…';
+        status.textContent = '';
         let message;
         try {
             message = await googleTasks.withLock(operation);
@@ -216,9 +301,12 @@
     }
 
     function mutate(listId, operation, taskId, onSuccess) {
+        const connectionId = rendered?.auth?.connectionId;
         return run(panelStatus, async () => {
             const { auth, cache, listId: activeList } = await googleTasks.read();
-            if (!auth || activeList !== listId) throw new Error('The active list changed. Try again.');
+            if (!auth || auth.connectionId !== connectionId || activeList !== listId) {
+                throw new Error('The active Google connection or task list changed. Try again.');
+            }
             const result = await operation();
             onSuccess?.();
 
@@ -251,7 +339,7 @@
         secret.value = auth?.clientId === clientId.value ? auth?.clientSecret || '' : '';
         credentials.hidden = Boolean(packagedClient);
         authUrl.value = pending ? googleTasks.authorizationUrl(pending) : '';
-        setSetupOpen(Boolean(pending && !auth));
+        setSetupOpen(Boolean(pending && !googleTasks.hasDriveScope(auth)));
     }
 
     clientId.addEventListener('input', () => { secret.value = ''; });
@@ -284,31 +372,48 @@
         await googleTasks.disconnect();
         restoreSettings({});
         pasted.value = '';
-        form.reset();
-        dueOptions.open = false;
-        form.hidden = true;
-        newTask.setAttribute('aria-expanded', 'false');
+        setComposerOpen(false, null, false);
         return 'Google Tasks disconnected.';
     }));
 
-    element('googleTasksSync').addEventListener('click', () => run(panelStatus, sync));
+    showMore.addEventListener('click', () => {
+        showAllTasks = !showAllTasks;
+        if (!showAllTasks) rows.scrollTop = 0;
+        render(rendered);
+    });
+    syncButton.addEventListener('click', () => run(panelStatus, syncFromPanel));
     listSelect.addEventListener('change', () => {
         const listId = listSelect.value;
         run(panelStatus, async () => {
             const { auth } = await googleTasks.read();
             if (!auth) return;
             await googleTasks.selectList(listId);
-            await sync();
+            await syncFromPanel();
         });
     });
 
-    function setComposerOpen(open) {
+    function setComposerOpen(open, task = null, focus = true) {
+        const previousTask = editingTask;
+        editingTask = open ? task : null;
+        form.reset();
+        title.value = editingTask?.title || '';
+        title.placeholder = editingTask ? 'Task title' : 'Add a task';
+        due.value = editingTask?.due?.slice(0, 10) || '';
+        dueOptions.open = Boolean(editingTask);
         form.hidden = !open;
-        newTask.setAttribute('aria-expanded', String(open));
-        (open ? title : newTask).focus();
+        const action = editingTask ? 'Save task' : 'Add task';
+        submit.setAttribute('aria-label', action);
+        submit.title = action;
+        submit.querySelector('use').setAttribute('href', editingTask ? '#icon-check' : '#icon-add');
+        newTask.setAttribute('aria-expanded', String(open && !editingTask));
+        const menuButtons = [...panel.querySelectorAll('.task-menu-btn')];
+        if (focus) {
+            if (open) title.focus();
+            else (menuButtons.find(button => button.dataset.taskId === previousTask?.id) || newTask).focus();
+        }
     }
 
-    newTask.addEventListener('click', () => setComposerOpen(form.hidden));
+    newTask.addEventListener('click', () => setComposerOpen(form.hidden || Boolean(editingTask)));
     element('googleTasksCancel').addEventListener('click', () => setComposerOpen(false));
     form.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') setComposerOpen(false);
@@ -323,14 +428,27 @@
         }
         const { listId } = rendered;
         const date = due.value;
-        await mutate(listId, () => googleTasks.createTask(listId, value, date), null, () => {
-            if (title.value.trim() === value && due.value === date) {
-                form.reset();
-                dueOptions.open = false;
+        const task = editingTask;
+        if (task) {
+            const changes = {};
+            if (value !== task.title) changes.title = value;
+            if (date !== (task.due?.slice(0, 10) || '')) changes.due = date ? `${date}T00:00:00.000Z` : null;
+            if (!Object.keys(changes).length) {
                 setComposerOpen(false);
+                return;
             }
-        });
+            await mutate(listId, () => googleTasks.updateTask(listId, task.id, changes), task.id,
+                () => setComposerOpen(false));
+        } else {
+            await mutate(listId, () => googleTasks.createTask(listId, value, date), null,
+                () => setComposerOpen(false));
+        }
         if (form.hidden && document.activeElement === document.body) newTask.focus();
+    });
+
+    deferredDeletions.observe(entries => {
+        queuedDeletes = entries;
+        if (rendered && !busy) render(rendered);
     });
 
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -349,11 +467,9 @@
         render(snapshot);
         if (!snapshot.auth) return;
         if (snapshot.cache?.listId !== snapshot.listId) {
-            run(panelStatus, sync);
+            run(panelStatus, syncFromPanel);
             return;
         }
-        googleTasks.withLock(sync).catch((error) => {
-            if (!busy && !panel.hidden) panelStatus.textContent = `Sync failed: ${error.message}`;
-        });
+        void googleTasks.withLock(syncFromPanel);
     });
 })();

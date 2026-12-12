@@ -4,11 +4,21 @@ const googleTasks = (() => {
         auth: 'google_tasks_auth',
         pending: 'google_tasks_pkce_pending',
         settings: 'google_tasks_settings',
-        cache: 'google_tasks_cache'
+        cache: 'google_tasks_cache',
+        sync: 'google_tasks_sync_status'
     };
     const defaultRedirect = 'http://127.0.0.1:8080';
     const defaultList = '@default';
-    const scope = 'https://www.googleapis.com/auth/tasks';
+    const driveScope = 'https://www.googleapis.com/auth/drive.file';
+    const scope = 'https://www.googleapis.com/auth/tasks ' + driveScope;
+    const notesKeys = {
+        settings: 'google_drive_notes_settings',
+        cache: 'google_drive_notes_cache',
+        bodies: 'google_drive_note_bodies',
+        pins: 'google_drive_note_pins',
+        sync: 'google_drive_notes_sync_status'
+    };
+    const hasDriveScope = (auth) => Boolean(auth?.scopes?.includes(driveScope));
 
     let packagedClient;
 
@@ -32,12 +42,13 @@ const googleTasks = (() => {
     }
 
     async function read() {
-        const stored = await getStoredData(Object.values(keys));
+        const stored = await chrome.storage.local.get(Object.values(keys));
         return {
             auth: stored[keys.auth],
             pending: stored[keys.pending],
             listId: stored[keys.settings]?.taskListId || defaultList,
-            cache: stored[keys.cache]
+            cache: stored[keys.cache],
+            syncStatus: stored[keys.sync]
         };
     }
 
@@ -56,7 +67,7 @@ const googleTasks = (() => {
             client_id: pending.clientId,
             redirect_uri: pending.redirectUri,
             response_type: 'code',
-            scope,
+            scope: pending.scope || scope,
             access_type: 'offline',
             prompt: 'consent',
             state: pending.state,
@@ -82,6 +93,7 @@ const googleTasks = (() => {
             challenge: base64url(new Uint8Array(digest)),
             state: base64url(crypto.getRandomValues(new Uint8Array(32))),
             redirectUri,
+            scope,
             clientId
         };
         await save({ [keys.pending]: pending });
@@ -129,6 +141,7 @@ const googleTasks = (() => {
         return {
             ...credentials,
             accessToken: data.access_token,
+            scopes: typeof data.scope === 'string' ? data.scope.split(/\s+/).filter(Boolean) : credentials.scopes || [],
             refreshToken: data.refresh_token || credentials.refreshToken,
             expiresAt: Date.now() + data.expires_in * 1000
         };
@@ -139,6 +152,8 @@ const googleTasks = (() => {
         if (!pending) throw new Error('Generate an authorization URL first.');
         const auth = await requestToken({
             clientId: pending.clientId,
+            connectionId: crypto.randomUUID(),
+            scopes: pending.scope?.split(' ') || [],
             redirectUri: pending.redirectUri,
             ...(clientSecret && { clientSecret })
         }, {
@@ -149,7 +164,8 @@ const googleTasks = (() => {
         });
         if (!auth.refreshToken) throw new Error('Google returned no refresh token. Generate a new URL and grant access again.');
 
-        const data = { [keys.auth]: auth };
+        const data = { [keys.auth]: auth, [keys.sync]: null, [notesKeys.cache]: null,
+            [notesKeys.settings]: null, [notesKeys.bodies]: null, [notesKeys.pins]: null, [notesKeys.sync]: null };
         if (previousAuth) {
             data[keys.cache] = null;
             data[keys.settings] = { taskListId: defaultList };
@@ -159,7 +175,7 @@ const googleTasks = (() => {
     }
 
     function disconnect() {
-        return chrome.storage.local.remove([keys.auth, keys.pending, keys.cache, keys.settings]);
+        return chrome.storage.local.remove([...Object.values(keys), ...Object.values(notesKeys)]);
     }
 
     async function refresh(auth) {
@@ -172,12 +188,37 @@ const googleTasks = (() => {
         return refreshed;
     }
 
-    async function request(path, method = 'GET', payload) {
+    async function authorizedRequest(send, { drive = false, connectionId } = {}) {
         let { auth } = await read();
-        if (!auth) throw new Error('Connect Google Tasks in Settings.');
+        if (!auth) throw new Error('Connect Google in BroHome Settings.');
+        if (connectionId && auth.connectionId !== connectionId) {
+            throw new Error('The Google connection changed. Reopen this note from BroHome.');
+        }
+        if (drive && !hasDriveScope(auth)) throw new Error('Authorize Google Drive for Notes in BroHome Settings.');
         if (auth.expiresAt <= Date.now() + 30000) auth = await refresh(auth);
 
-        const send = (token) => fetch(`https://tasks.googleapis.com/tasks/v1${path}`, {
+        let response = await send(auth.accessToken);
+        if (response.status === 401) {
+            auth = await refresh(auth);
+            response = await send(auth.accessToken);
+        }
+        return response;
+    }
+
+    async function markDriveScopeMissing() {
+        const { auth } = await read();
+        if (hasDriveScope(auth)) {
+            await save({
+                [keys.auth]: { ...auth, scopes: auth.scopes.filter((item) => item !== driveScope) },
+                [notesKeys.cache]: null,
+                [notesKeys.bodies]: null,
+                [notesKeys.sync]: null
+            });
+        }
+    }
+
+    async function request(path, method = 'GET', payload) {
+        const response = await authorizedRequest((token) => fetch(`https://tasks.googleapis.com/tasks/v1${path}`, {
             method,
             headers: {
                 Authorization: `Bearer ${token}`,
@@ -185,16 +226,12 @@ const googleTasks = (() => {
             },
             body: payload && JSON.stringify(payload),
             signal: AbortSignal.timeout(20000)
-        });
-
-        let response = await send(auth.accessToken);
-        if (response.status === 401) {
-            auth = await refresh(auth);
-            response = await send(auth.accessToken);
-        }
+        }));
         if (!response.ok) {
             const data = await response.json().catch(() => ({}));
-            throw new Error(data.error?.message || `Google Tasks request failed (HTTP ${response.status}).`);
+            const error = new Error(data.error?.message || `Google Tasks request failed (HTTP ${response.status}).`);
+            error.status = response.status;
+            throw error;
         }
         return method === 'DELETE' || response.status === 204 ? null : response.json();
     }
@@ -216,13 +253,14 @@ const googleTasks = (() => {
     }
 
     return {
-        keys, defaultRedirect, defaultList, loadPackagedClient, withLock, read, authorizationUrl, begin, connect, disconnect,
+        keys, notesKeys, hasDriveScope, authorizedRequest, markDriveScopeMissing, defaultRedirect, defaultList, loadPackagedClient, withLock, read, authorizationUrl, begin, connect, disconnect,
         fetchLists: () => fetchPages('/users/@me/lists', { maxResults: 100 }),
         fetchTasks: (listId) => fetchPages(taskPath(listId), { maxResults: 100, showCompleted: true, showHidden: true }),
         createTask: (listId, title, due) => request(taskPath(listId), 'POST', {
             title,
             ...(due && { due: `${due}T00:00:00.000Z` })
         }),
+        updateTask: (listId, taskId, changes) => request(taskPath(listId, taskId), 'PATCH', changes),
         toggleTask: (listId, task) => request(taskPath(listId, task.id), 'PATCH', {
             status: task.status === 'completed' ? 'needsAction' : 'completed'
         }),

@@ -329,8 +329,70 @@ body {
     stroke-linejoin: round;
 }
 
-.task-delete-btn:hover:not(:disabled) {
+.row-menu-item.row-menu-danger {
     color: var(--danger-text);
+}
+
+/* Row action menus */
+.row-menu {
+    position: fixed;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    min-width: 10.5rem;
+    max-width: min(16rem, calc(100vw - 16px));
+    padding: 4px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--control-radius);
+    background: var(--modal-bg);
+    color: var(--modal-text);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+.row-menu[hidden] {
+    display: none;
+}
+
+.row-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: calc(var(--control-radius) - 3px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--type-label);
+    text-align: left;
+    cursor: pointer;
+}
+
+.row-menu-item:hover:not(:disabled),
+.row-menu-item:focus-visible {
+    background: var(--btn-bg-hover);
+}
+
+.row-menu-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.row-menu-item:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.row-menu-item .action-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+.row-menu-danger:is(:hover, :focus-visible):not(:disabled) {
+    background: color-mix(in srgb, var(--danger-text) 16%, transparent);
 }
 
 /* Bookmark Container & Grid */
@@ -1264,7 +1326,7 @@ select.form-input {
 }
 
 @media (min-width: 960px) {
-    .dashboard-content:has(.google-tasks-panel:not([hidden])) {
+    .dashboard-content:has(.dashboard-sidebar > .google-tasks-panel:not([hidden])) {
         grid-template-columns: minmax(0, 2fr) minmax(310px, 1fr);
     }
 }
@@ -1306,7 +1368,7 @@ select.form-input {
 
 .google-tasks-header {
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
 
 .google-tasks-heading {
@@ -1337,7 +1399,8 @@ select.form-input {
 }
 
 .google-tasks-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
+    flex: none;
     gap: 4px;
 }
 
@@ -1396,7 +1459,7 @@ select.form-input {
 }
 
 .google-tasks-rows {
-    margin: 12px 0 0;
+    margin: 8px 0 0;
     padding: 4px 0 0;
     border-top: 1px solid var(--border-color);
     list-style: none;
@@ -1404,28 +1467,117 @@ select.form-input {
     overflow: auto;
 }
 
-.google-tasks-rows li {
-    display: flex;
+.google-tasks-rows li,
+.notes-rows li {
+    --row-action-size: 36px;
+    display: grid;
     align-items: center;
-    gap: 8px;
-    padding: 8px 2px;
+    column-gap: 6px;
+    padding-block: 4px;
+}
+
+.google-tasks-rows li {
+    grid-template-columns: minmax(0, 1fr) var(--row-action-size);
+}
+
+.notes-rows li {
+    grid-template-columns: minmax(0, 1fr) repeat(2, var(--row-action-size));
+}
+
+:is(.google-tasks-rows, .notes-rows) li > .control-icon {
+    --control-size: var(--row-action-size);
+    border-color: transparent;
+    background: transparent;
+}
+
+:is(.google-tasks-rows, .notes-rows) li > .control-icon:is(:hover:not(:disabled), :focus-visible, [aria-expanded="true"]) {
+    background: var(--btn-bg-hover);
 }
 
 .google-tasks-rows label {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
-    flex: 1;
+    gap: 10px;
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
-.google-tasks-rows input {
-    margin-top: 3px;
-    accent-color: var(--task-accent);
+.google-tasks-rows input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: grid;
+    flex: none;
+    place-content: center;
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 1px 0 0;
+    border: 1.5px solid color-mix(in srgb, var(--task-accent) 38%, transparent);
+    border-radius: 6px;
+    background: var(--field-bg);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.google-tasks-rows input[type="checkbox"]::after {
+    content: "";
+    inline-size: 11px;
+    block-size: 9px;
+    background: var(--on-accent);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5.2 4.4 8.6 11 1.4' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5.2 4.4 8.6 11 1.4' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    transform: scale(0) rotate(-10deg);
+    transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.google-tasks-rows input[type="checkbox"]:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--task-accent) 75%, transparent);
+    background: var(--accent-glow);
+}
+
+.google-tasks-rows input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--task-accent);
+    outline-offset: 2px;
+}
+
+.google-tasks-rows input[type="checkbox"]:active:not(:disabled) {
+    transform: scale(0.9);
+}
+
+.google-tasks-rows input[type="checkbox"]:checked {
+    border-color: var(--task-accent);
+    background: var(--task-accent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 2px 6px color-mix(in srgb, var(--task-accent) 35%, transparent);
+}
+
+.google-tasks-rows input[type="checkbox"]:checked::after {
+    transform: scale(1) rotate(0deg);
+}
+
+.google-tasks-rows input[type="checkbox"]:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .google-tasks-rows input[type="checkbox"],
+    .google-tasks-rows input[type="checkbox"]::after {
+        transition: none;
+    }
+}
+
+.google-tasks-task-content {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    min-width: 0;
 }
 
 .google-tasks-task-title {
+    flex: 1 1 7rem;
+    min-width: 0;
     display: block;
     font-size: var(--type-body);
     font-weight: 500;
@@ -1439,7 +1591,7 @@ select.form-input {
 
 .google-tasks-rows time {
     display: block;
-    margin-top: 2px;
+    white-space: nowrap;
     color: var(--card-text-dim);
     font-size: var(--type-caption);
     line-height: 1.35;
@@ -1448,6 +1600,80 @@ select.form-input {
 .google-tasks-rows .google-tasks-urgent {
     color: var(--accent);
     font-weight: 650;
+}
+
+.deletion-notices {
+    position: fixed;
+    z-index: 60;
+    inset-inline: 16px;
+    bottom: 88px;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.deletion-notice {
+    --control-text: var(--modal-text);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(100%, 32rem);
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--control-radius);
+    background: var(--modal-bg);
+    color: var(--modal-text);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+    pointer-events: auto;
+}
+
+.deletion-notice span {
+    overflow-wrap: anywhere;
+}
+
+.dashboard-card-heading {
+    display: flex;
+    flex: 1 1 88px;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dashboard-card-heading > .google-tasks-icon {
+    flex: none;
+}
+
+.dashboard-card-heading-copy {
+    min-width: 0;
+}
+
+.dashboard-card-title {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dashboard-sync-status {
+    overflow: hidden;
+    color: var(--card-text-dim);
+    font-size: var(--type-badge);
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.google-tasks-panel:has(.google-tasks-body[hidden]) .dashboard-sync-status {
+    display: none;
+}
+
+.dashboard-show-more {
+    width: 100%;
+    margin-top: 8px;
+}
+
+.dashboard-show-more[hidden] {
+    display: none;
 }
 
 .google-tasks-completed {
@@ -1503,15 +1729,21 @@ select.form-input {
     display: none;
 }
 
-#googleTasksPanelToggle svg {
+@media (prefers-reduced-motion: no-preference) {
+    .refresh-btn[data-syncing] .action-icon {
+        animation: spin 0.8s linear infinite;
+    }
+}
+
+.dashboard-panel-toggle svg {
     transition: transform 120ms ease;
 }
 
-#googleTasksPanelToggle[aria-expanded="false"] svg {
+.dashboard-panel-toggle[aria-expanded="false"] svg {
     transform: rotate(-90deg);
 }
 
-.google-tasks-panel:has(.google-tasks-body[hidden]) :is(#googleTasksNew, #googleTasksSync) {
+.google-tasks-panel:has(.google-tasks-body[hidden]) .dashboard-expanded-action {
     display: none;
 }
 

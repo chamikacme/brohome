@@ -51,7 +51,7 @@ const toolsDock = document.getElementById('toolsDock');
 const dockItems = document.getElementById('dockItems');
 const refreshBtn = document.getElementById('refreshBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
-const toggleViewText = document.getElementById('toggleViewText');
+const toggleViewIcon = document.getElementById('toggleViewIcon');
 const sectionTitleEl = document.getElementById('bookmarkHeading');
 const bookmarkCountEl = document.getElementById('bookmarkCount');
 const settingsFab = document.getElementById('settingsFab');
@@ -132,6 +132,9 @@ const dashboardFields = {
     density: document.getElementById('bookmarkDensityChoices'),
     bookmarkView: document.getElementById('defaultBookmarkViewChoices'),
     tasksVisibility: document.getElementById('tasksVisibilitySelect'),
+    notesVisibility: document.getElementById('notesVisibilitySelect'),
+    tasksListMode: document.getElementById('tasksListModeSelect'),
+    notesListMode: document.getElementById('notesListModeSelect'),
     completedTasks: document.getElementById('completedTasksSelect'),
     wallpaperDimming: document.getElementById('wallpaperDimmingInput')
 };
@@ -163,6 +166,9 @@ function applyDashboardPreferences(stored = {}) {
         density: 'compact',
         bookmarkView: 'homepage',
         tasksVisibility: 'visible',
+        notesVisibility: 'visible',
+        tasksListMode: 'all',
+        notesListMode: 'all',
         completedTasks: 'collapsed',
         wallpaperDimming: 55
     };
@@ -478,10 +484,17 @@ function createBookmarkCard(item) {
 }
 
 // 6. Views Rendering (Optimized with DocumentFragments)
+function updateBookmarkViewButton(showAll) {
+    const label = showAll ? 'Show all bookmarks' : 'Show Quick Access';
+    toggleViewBtn.style.display = 'flex';
+    toggleViewBtn.setAttribute('aria-label', label);
+    toggleViewBtn.title = label;
+    toggleViewIcon.setAttribute('href', showAll ? '#icon-bookmarks-all' : '#icon-bookmarks-quick');
+}
+
 function renderHomepageView() {
     clearKeyboardSelection();
-    toggleViewBtn.style.display = 'flex';
-    toggleViewText.textContent = 'Show all';
+    updateBookmarkViewButton(true);
     setBookmarkHeading('Quick Access', homepageBookmarks.length);
     bookmarkContainer.innerHTML = '';
 
@@ -518,8 +531,7 @@ function setBookmarkHeading(title, count) {
 
 function renderGroupedCollectionsView() {
     clearKeyboardSelection();
-    toggleViewBtn.style.display = 'flex';
-    toggleViewText.textContent = 'Quick Access';
+    updateBookmarkViewButton(false);
     setBookmarkHeading('All Collections', allBookmarks.length);
     bookmarkContainer.innerHTML = '';
     appendBookmarkCollections();
@@ -848,7 +860,7 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (e.target.closest?.("#googleTasksPanel")) return;
+    if (e.target.closest?.("#googleTasksPanel, #googleNotesPanel, #notePreviewDialog, #deletionNotices")) return;
 
     // Quick focus search with '/'
     if (e.key === '/' && document.activeElement !== searchInput) {
@@ -1221,6 +1233,9 @@ modalSaveBtn.addEventListener('click', async () => {
         density: readPreferenceField(dashboardFields.density),
         bookmarkView: readPreferenceField(dashboardFields.bookmarkView),
         tasksVisibility: dashboardFields.tasksVisibility.value,
+        notesVisibility: dashboardFields.notesVisibility.value,
+        tasksListMode: dashboardFields.tasksListMode.value,
+        notesListMode: dashboardFields.notesListMode.value,
         completedTasks: dashboardFields.completedTasks.value,
         wallpaperDimming: dashboardFields.wallpaperDimming.valueAsNumber
     });
@@ -1358,16 +1373,16 @@ disconnectBtn.addEventListener('click', async () => {
 
 // Refresh / Sync button
 refreshBtn.addEventListener('click', async () => {
-    const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
-    const token = stored[STORAGE_KEYS.TOKEN];
-    if (!token) {
-        openModal('connectionsTab', true);
-        return;
-    }
-
     refreshBtn.disabled = true;
-
     try {
+        const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
+        const token = stored[STORAGE_KEYS.TOKEN];
+        if (!token) {
+            await openModal('connectionsTab', true);
+            return;
+        }
+
+        refreshBtn.setAttribute('data-syncing', '');
         const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
             fetchCollections(token),
             fetchAllLibraryBookmarks(token),
@@ -1409,6 +1424,7 @@ refreshBtn.addEventListener('click', async () => {
     } catch (err) {
         alert(`Refresh failed: ${err.message}`);
     } finally {
+        refreshBtn.removeAttribute('data-syncing');
         refreshBtn.disabled = false;
     }
 });

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Note · BroHome</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="notes.css">
+    <script defer src="google-tasks.js"></script>
+    <script defer src="google-drive-notes.js"></script>
+    <meta http-equiv="Content-Security-Policy" content="img-src 'self'; frame-src 'none'; object-src 'none'">
+    <script defer src="vendor/note-rich-editor.bundle.js"></script>
+    <script defer src="deferred-deletions.js"></script>
+    <script defer src="note-editor.js"></script>
+</head>
+<body class="note-editor-page">
+    <header class="note-editor-bar">
+        <a href="index.html" class="btn-secondary note-back">
+            <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg>
+            BroHome
+        </a>
+        <div class="note-editor-actions">
+            <button id="noteDelete" class="btn-danger control-icon" type="button" aria-label="Move note to Drive Trash" title="Move note to Drive Trash" hidden>
+                <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg>
+            </button>
+            <button id="noteSave" class="btn-primary" type="submit" form="noteForm" disabled>Save</button>
+        </div>
+    </header>
+    <main class="note-editor-main">
+        <p id="noteStatus" class="note-editor-status" role="status">Opening editor…</p>
+        <form id="noteForm" class="note-editor-form">
+            <input id="noteTitle" class="form-input note-editor-title" aria-label="Note title" placeholder="Untitled note" disabled>
+            <div class="note-editor-toolbar">
+                <div class="note-editor-modes" role="group" aria-label="Note editor mode">
+                    <button id="noteWriteMode" class="btn-secondary" type="button" aria-pressed="true" disabled>Write</button>
+                    <button id="noteSourceMode" class="btn-secondary" type="button" aria-pressed="false" disabled>Markdown source</button>
+                </div>
+                <div id="noteFormatting" class="note-formatting" role="group" aria-label="Note formatting">
+                    <div class="note-format-group" role="group" aria-label="Paragraph style">
+                        <select id="noteBlockStyle" class="form-input" aria-label="Paragraph style" disabled>
+                            <option value="paragraph">Paragraph</option>
+                            <option value="h1">Heading 1</option>
+                            <option value="h2">Heading 2</option>
+                            <option value="h3">Heading 3</option>
+                            <option value="h4">Heading 4</option>
+                            <option value="h5">Heading 5</option>
+                            <option value="h6">Heading 6</option>
+                        </select>
+                    </div>
+                    <div class="note-format-group" role="group" aria-label="Inline formatting">
+                        <button class="btn-secondary control-icon" type="button" data-format="bold" aria-label="Bold" title="Bold" aria-pressed="false" disabled><strong>B</strong></button>
+                        <button class="btn-secondary control-icon" type="button" data-format="italic" aria-label="Italic" title="Italic" aria-pressed="false" disabled><em>I</em></button>
+                        <button class="btn-secondary control-icon" type="button" data-format="link" aria-label="Edit link" title="Edit link" disabled><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 6-2 2a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m4 0 2-2a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0" transform="translate(1 0)"/></svg></button>
+                    </div>
+                    <div class="note-format-group" role="group" aria-label="Lists and blocks">
+                        <button class="btn-secondary control-icon" type="button" data-format="bulletList" aria-label="Bulleted list" title="Bulleted list" aria-pressed="false" disabled><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+                        <button class="btn-secondary control-icon" type="button" data-format="orderedList" aria-label="Numbered list" title="Numbered list" aria-pressed="false" disabled><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 7h10m-10 10h10M4 5h1v5M4 15a1.5 1.5 0 0 1 3 0q0 1-3 4h3"/></svg></button>
+                        <button class="btn-secondary control-icon" type="button" data-format="blockquote" aria-label="Quote" title="Quote" aria-pressed="false" disabled><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 7H5l-1 6v4h6v-6H5m15-4h-5l-1 6v4h6v-6h-5"/></svg></button>
+                        <button class="btn-secondary control-icon" type="button" data-format="codeBlock" aria-label="Code block" title="Code block" aria-pressed="false" disabled><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-12-2 14"/></svg></button>
+                    </div>
+                </div>
+            </div>
+            <div id="noteRichContent" class="note-formatted-surface" aria-label="Formatted editor"></div>
+            <textarea id="noteContent" class="form-input note-editor-content" aria-label="Note content (Markdown)" placeholder="Write in Markdown…" disabled hidden></textarea>
+        </form>
+    </main>
+</body>
+</html>
