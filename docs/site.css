@@ -1,0 +1,21 @@
+:root {
+  color-scheme: light;
+  color: #172632;
+  background: #f3f7f7;
+  font: 100%/1.65 system-ui, sans-serif;
+}
+body { margin: 0; }
+.shell { width: min(64rem, calc(100% - 3rem)); margin-inline: auto; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-bottom: 1px solid #c1d3d6; }
+main { padding-block: clamp(2rem, 8vw, 6rem); }
+h1, h2 { line-height: 1.1; }
+h1 { margin: 0; max-width: 15ch; font-size: clamp(2.5rem, 9vw, 5rem); letter-spacing: -.06em; }
+h2 { margin-top: 2rem; }
+a { color: #145763; text-underline-offset: .2em; }
+.brand { color: inherit; font-size: 1.25rem; font-weight: 750; text-decoration: none; }
+.intro { max-width: 42rem; font-size: 1.25rem; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; margin-block: 2rem; }
+.features div { padding: 1.25rem; background: white; border: 1px solid #c1d3d6; border-radius: .75rem; }
+dt { font-weight: 750; }
+dd { margin: .5rem 0 0; }
+.policy p { max-width: 70ch; }
