@@ -87,3 +87,19 @@ Desktop OAuth clients are public clients. Anyone with the extension
 package can read its client credentials. Use a Desktop app credential
 dedicated to BroHome, and keep confidential Web application credentials
 on a server. BroHome uses PKCE for the authorization code exchange.
+
+## Project layout
+
+- `src/dashboard/` contains the new-tab page, bookmark views, and dashboard preferences.
+- `src/bookmarks/` contains the Raindrop API client.
+- `src/tasks/` contains the Tasks widget, Google Tasks service, and shared Google authorization.
+- `src/notes/` contains the Notes widget, Drive Notes service, editor page, Notes styles, and rich editor source.
+- `src/deletions/` contains the Undo queue, dashboard notice, and background worker.
+- `src/shared/` contains the main stylesheet, row menu, and sync status UI.
+- `assets/icons/` and `assets/wallpapers/` contain the extension icons and built-in backgrounds.
+- `vendor/` contains the bundled rich editor and its license.
+
+Load the repository root as an unpacked extension. The root `manifest.json` registers
+`src/dashboard/index.html` as the new-tab page and
+`src/deletions/deletion-worker.js` as the background worker. Keep the optional
+`google-tasks-client.json` beside the manifest.

@@ -191,7 +191,7 @@
             savedTitle = title.value;
             savedContent = content.value;
             window.removeEventListener('beforeunload', confirmLeaving);
-            location.replace(chrome.runtime.getURL('index.html'));
+            location.replace(chrome.runtime.getURL('src/dashboard/index.html'));
         } catch (error) {
             errorMessage = 'Could not move note to Trash. ' + error.message;
             busy = false;

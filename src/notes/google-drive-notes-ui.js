@@ -40,7 +40,7 @@
     let refreshAgain = false;
 
     function openEditor(id) {
-        const url = new URL(chrome.runtime.getURL('note-editor.html'));
+        const url = new URL(chrome.runtime.getURL('src/notes/note-editor.html'));
         if (id) url.searchParams.set('id', id);
         location.assign(url.href);
     }
