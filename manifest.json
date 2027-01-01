@@ -31,6 +31,9 @@
         "https://api.raindrop.io/*",
         "https://tasks.googleapis.com/*",
         "https://www.googleapis.com/*",
-        "https://oauth2.googleapis.com/*"
+        "https://oauth2.googleapis.com/*",
+        "https://commons.wikimedia.org/*",
+        "https://upload.wikimedia.org/*",
+        "https://thumb.wikimedia.org/*"
     ]
 }

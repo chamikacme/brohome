@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
     COLLECTIONS_CACHE: 'raindrop_collections_cache',
     CACHE_TIME: 'raindrop_cache_time',
     BG_INDEX: 'current_bg_index',
+    LOCAL_WALLPAPER_MODE: 'local_wallpaper_mode',
     CUSTOM_BG: 'custom_bg_data_url',
     CUSTOM_BG_NAME: 'custom_bg_name',
     GLASS_THEME: 'glass_theme',
@@ -34,6 +35,11 @@ let viewMode = 'homepage'; // 'homepage' | 'all'
 let currentBgIndex = 0;
 let customBgDataUrl = '';
 let customBgName = '';
+let localWallpaperMode = 'system';
+let wallpaperError = '';
+let commonsWallpaperEnabled = false;
+let commonsWallpaperUrl = '';
+let commonsWallpaperRender = 0;
 let glassTone = 'dark'; // 'dark' | 'light'
 let timeFormat = '24'; // '24' | '12'
 let dockPosition = 'bottom'; // 'bottom' | 'left' | 'right'
@@ -69,6 +75,13 @@ const customBgInput = document.getElementById('customBgInput');
 const chooseBgBtn = document.getElementById('chooseBgBtn');
 const resetBgBtn = document.getElementById('resetBgBtn');
 const customBgStatus = document.getElementById('customBgStatus');
+const wallpaperSourceChoices = document.getElementById('wallpaperSourceChoices');
+const customWallpaperStatus = document.getElementById('customWallpaperStatus');
+const commonsWallpaperCredit = document.getElementById('commonsWallpaperCredit');
+const retryWallpaperBtn = document.getElementById('retryWallpaperBtn');
+const wallpaperInfoBtn = document.getElementById('wallpaperInfoBtn');
+const wallpaperInfo = document.getElementById('wallpaperInfo');
+const homepageWallpaperCredit = document.getElementById('homepageWallpaperCredit');
 const tagChipsContainer = document.getElementById('tagChipsContainer');
 const customTagInput = document.getElementById('customTagInput');
 const addCustomTagBtn = document.getElementById('addCustomTagBtn');
@@ -961,7 +974,7 @@ customTagInput?.addEventListener('keydown', (e) => {
 // 11. Settings tabs and preferences
 const settingsTabs = [...modalBackdrop.querySelectorAll('[role="tab"]')];
 const preferenceActions = document.getElementById('preferenceActions');
-const preferenceFields = [glassToneChoices, timeFormatChoices, dockPositionSelect, ...Object.values(dashboardFields)];
+const preferenceFields = [glassToneChoices, timeFormatChoices, dockPositionSelect, wallpaperSourceChoices, ...Object.values(dashboardFields)];
 const raindropSetup = document.getElementById('raindropSetup');
 const raindropSetupToggle = document.getElementById('raindropSetupToggle');
 const raindropConnectBtn = document.getElementById('raindropConnectBtn');
@@ -1053,6 +1066,8 @@ async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
         STORAGE_KEYS.DOCK_POSITION,
         STORAGE_KEYS.CUSTOM_BG,
         STORAGE_KEYS.CUSTOM_BG_NAME,
+        commonsWallpaper.enabledKey,
+        STORAGE_KEYS.LOCAL_WALLPAPER_MODE,
         STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
@@ -1061,6 +1076,8 @@ async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
     raindropFeedback.textContent = '';
     writePreferenceField(glassToneChoices, data[STORAGE_KEYS.GLASS_THEME] || 'dark');
     writePreferenceField(timeFormatChoices, data[STORAGE_KEYS.TIME_FORMAT] || '24');
+    writePreferenceField(wallpaperSourceChoices, data[commonsWallpaper.enabledKey] ? 'wikimedia'
+        : data[STORAGE_KEYS.LOCAL_WALLPAPER_MODE] || (data[STORAGE_KEYS.CUSTOM_BG] ? 'custom' : 'system'));
     dockPositionSelect.value = data[STORAGE_KEYS.DOCK_POSITION] || 'bottom';
     showRaindropConnection(Boolean(token));
 
@@ -1116,6 +1133,20 @@ modalBackdrop.addEventListener('click', (e) => {
 
 modalSaveBtn.addEventListener('click', async () => {
     modalSaveBtn.disabled = true;
+    const wallpaperSource = readPreferenceField(wallpaperSourceChoices);
+    const wallpaperSaveError = document.getElementById('wallpaperSaveError');
+    wallpaperSaveError.hidden = true;
+    try {
+        await chrome.storage.local.set({
+            [commonsWallpaper.enabledKey]: wallpaperSource === 'wikimedia',
+            ...(wallpaperSource === 'wikimedia' ? {} : { [STORAGE_KEYS.LOCAL_WALLPAPER_MODE]: wallpaperSource })
+        });
+    } catch (error) {
+        updatePreferenceSaveState();
+        wallpaperSaveError.textContent = `Could not save wallpaper source: ${error.message}`;
+        wallpaperSaveError.hidden = false;
+        return;
+    }
     const selectedTone = readPreferenceField(glassToneChoices);
     const selectedFormat = readPreferenceField(timeFormatChoices);
     const selectedDockPos = dockPositionSelect.value;
@@ -1332,20 +1363,119 @@ refreshBtn.addEventListener('click', async () => {
 
 // 12. Background Switcher & Local Custom Background
 function updateCustomBgUI() {
-    if (!customBgStatus || !resetBgBtn) return;
-    if (customBgDataUrl) {
+    const selected = readPreferenceField(wallpaperSourceChoices);
+    document.getElementById('systemWallpaperSettings').hidden = selected !== 'system';
+    document.getElementById('customWallpaperSettings').hidden = selected !== 'custom';
+    document.getElementById('commonsWallpaperSettings').hidden = selected !== 'wikimedia';
+    customWallpaperStatus.textContent = customBgName || 'Choose an image from this device.';
+    retryWallpaperBtn.hidden = !commonsWallpaperEnabled || (Boolean(commonsWallpaperUrl) && !wallpaperError);
+    commonsWallpaperCredit.hidden = !commonsWallpaperEnabled || !commonsWallpaperUrl;
+    wallpaperInfoBtn.hidden = commonsWallpaperCredit.hidden;
+    if (wallpaperInfoBtn.hidden) wallpaperInfo.hidePopover();
+    prevBgBtn.disabled = commonsWallpaperEnabled || localWallpaperMode === 'custom';
+    nextBgBtn.disabled = prevBgBtn.disabled;
+    if (commonsWallpaperEnabled) {
+        customBgStatus.textContent = commonsWallpaperUrl
+            ? 'Using Wikimedia Commons Picture of the Day'
+            : 'Using your current background until a Wikimedia image is available';
+        resetBgBtn.style.display = customBgDataUrl ? 'inline-block' : 'none';
+    } else if (customBgDataUrl) {
         customBgStatus.textContent = `Active: ${customBgName || 'Custom local image'}`;
         resetBgBtn.style.display = 'inline-block';
     } else {
         customBgStatus.textContent = 'Using built-in wallpapers';
         resetBgBtn.style.display = 'none';
     }
+    if (!commonsWallpaperEnabled) customBgStatus.textContent = 'Save to enable the daily wallpaper.';
+    else if (wallpaperError) customBgStatus.textContent = wallpaperError;
 }
+
+wallpaperSourceChoices.addEventListener('input', updateCustomBgUI);
+
+async function renderCommonsWallpaper() {
+    const render = ++commonsWallpaperRender;
+    if (!commonsWallpaperEnabled) {
+        const image = localWallpaperMode === 'custom' ? customBgDataUrl : '';
+        document.body.style.backgroundImage = `url('${image || BACKGROUNDS[currentBgIndex]}')`;
+        if (commonsWallpaperUrl) URL.revokeObjectURL(commonsWallpaperUrl);
+        commonsWallpaperUrl = '';
+        updateCustomBgUI();
+        return;
+    }
+    updateCustomBgUI();
+
+    const cache = await caches.open(commonsWallpaper.cacheName);
+    const entry = await cache.match(commonsWallpaper.cacheUrl);
+    if (!entry) return;
+    const image = await entry.blob();
+    if (render !== commonsWallpaperRender) return;
+    const objectUrl = URL.createObjectURL(image);
+    document.body.style.backgroundImage = `url('${objectUrl}')`;
+    if (commonsWallpaperUrl) URL.revokeObjectURL(commonsWallpaperUrl);
+    commonsWallpaperUrl = objectUrl;
+
+    const artistMarkup = document.createElement('template');
+    artistMarkup.innerHTML = decodeURIComponent(entry.headers.get('X-BroHome-Artist') || '');
+    const artist = artistMarkup.content.textContent.trim();
+    const license = decodeURIComponent(entry.headers.get('X-BroHome-License') || '');
+    commonsWallpaperCredit.href = entry.headers.get('X-BroHome-Source');
+    commonsWallpaperCredit.textContent = [artist, license, 'Wikimedia Commons'].filter(Boolean).join(' · ');
+    homepageWallpaperCredit.href = commonsWallpaperCredit.href;
+    homepageWallpaperCredit.textContent = commonsWallpaperCredit.textContent;
+    updateCustomBgUI();
+}
+
+async function loadCommonsWallpaper() {
+    await renderCommonsWallpaper().catch(console.warn);
+    if (commonsWallpaperEnabled) {
+        void requestCommonsWallpaper(false);
+    }
+}
+
+async function requestCommonsWallpaper(retry) {
+    const message = { type: 'brohome-refresh-commons-wallpaper', retry };
+    try {
+        const result = await chrome.runtime.sendMessage(message).catch(() =>
+            chrome.runtime.sendMessage({ ...message, retry: false })
+        );
+        wallpaperError = result?.error ? `Wikimedia refresh failed. ${result.error}` : '';
+    } catch (error) {
+        wallpaperError = `Could not reach BroHome’s background service. ${error.message}`;
+    }
+    updateCustomBgUI();
+}
+
+retryWallpaperBtn.addEventListener('click', async () => {
+    retryWallpaperBtn.disabled = true;
+    try {
+        await requestCommonsWallpaper(true);
+        await renderCommonsWallpaper();
+    } catch (error) {
+        console.warn('Could not retry Wikimedia wallpaper.', error);
+    } finally {
+        retryWallpaperBtn.disabled = false;
+    }
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes[commonsWallpaper.enabledKey] || changes[STORAGE_KEYS.LOCAL_WALLPAPER_MODE]) {
+        if (changes[commonsWallpaper.enabledKey]) {
+            commonsWallpaperEnabled = Boolean(changes[commonsWallpaper.enabledKey].newValue);
+        }
+        if (changes[STORAGE_KEYS.LOCAL_WALLPAPER_MODE]) {
+            localWallpaperMode = changes[STORAGE_KEYS.LOCAL_WALLPAPER_MODE].newValue;
+        }
+        void loadCommonsWallpaper();
+    } else if (changes[commonsWallpaper.updatedKey] && commonsWallpaperEnabled) {
+        void renderCommonsWallpaper().catch(console.warn);
+    }
+});
 
 function applyCustomBackground(dataUrl, fileName) {
     customBgDataUrl = dataUrl;
     customBgName = fileName || 'Custom local image';
-    document.body.style.backgroundImage = `url('${dataUrl}')`;
+    if (!commonsWallpaperUrl && localWallpaperMode === 'custom') document.body.style.backgroundImage = `url('${dataUrl}')`;
     updateCustomBgUI();
 }
 
@@ -1353,7 +1483,7 @@ function clearCustomBackground() {
     customBgDataUrl = '';
     customBgName = '';
     chrome.storage.local.remove([STORAGE_KEYS.CUSTOM_BG, STORAGE_KEYS.CUSTOM_BG_NAME]);
-    setBackground(currentBgIndex);
+    if (!commonsWallpaperUrl) setBackground(currentBgIndex);
     updateCustomBgUI();
 }
 
@@ -1404,7 +1534,7 @@ customBgInput?.addEventListener('change', async (e) => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-        alert('Please select a valid image file.');
+        customWallpaperStatus.textContent = 'Please select a valid image file.';
         return;
     }
 
@@ -1424,33 +1554,25 @@ customBgInput?.addEventListener('change', async (e) => {
                 },
                 () => {
                     if (chrome.runtime.lastError) {
-                        alert(`Could not save background image: ${chrome.runtime.lastError.message}`);
+                        customWallpaperStatus.textContent = `Could not save image: ${chrome.runtime.lastError.message}`;
                         return;
                     }
                     applyCustomBackground(finalDataUrl, file.name);
                 }
             );
         } catch (err) {
-            alert(`Failed to load image: ${err.message}`);
+            customWallpaperStatus.textContent = `Failed to load image: ${err.message}`;
         }
     };
-    reader.onerror = () => alert('Failed to read the selected file.');
+    reader.onerror = () => { customWallpaperStatus.textContent = 'Failed to read the selected file.'; };
     reader.readAsDataURL(file);
 });
 
 prevBgBtn?.addEventListener('click', () => {
-    if (customBgDataUrl) {
-        clearCustomBackground();
-        return;
-    }
     setBackground(currentBgIndex - 1);
 });
 
 nextBgBtn?.addEventListener('click', () => {
-    if (customBgDataUrl) {
-        clearCustomBackground();
-        return;
-    }
     setBackground(currentBgIndex + 1);
 });
 
@@ -1464,6 +1586,8 @@ async function init() {
         STORAGE_KEYS.TOOLS_CACHE,
         STORAGE_KEYS.COLLECTIONS_CACHE,
         STORAGE_KEYS.BG_INDEX,
+        commonsWallpaper.enabledKey,
+        STORAGE_KEYS.LOCAL_WALLPAPER_MODE,
         STORAGE_KEYS.CUSTOM_BG,
         STORAGE_KEYS.CUSTOM_BG_NAME,
         STORAGE_KEYS.GLASS_THEME,
@@ -1502,11 +1626,15 @@ async function init() {
     if (typeof stored[STORAGE_KEYS.BG_INDEX] === 'number') {
         currentBgIndex = (stored[STORAGE_KEYS.BG_INDEX] + BACKGROUNDS.length) % BACKGROUNDS.length;
     }
+    localWallpaperMode = stored[STORAGE_KEYS.LOCAL_WALLPAPER_MODE] || (stored[STORAGE_KEYS.CUSTOM_BG] ? 'custom' : 'system');
     if (stored[STORAGE_KEYS.CUSTOM_BG]) {
         applyCustomBackground(stored[STORAGE_KEYS.CUSTOM_BG], stored[STORAGE_KEYS.CUSTOM_BG_NAME]);
     } else {
         setBackground(currentBgIndex);
     }
+
+    commonsWallpaperEnabled = Boolean(stored[commonsWallpaper.enabledKey]);
+    void loadCommonsWallpaper();
 
     // Preload wallpapers in idle/background for zero-flicker cycling
     preloadWallpapers();

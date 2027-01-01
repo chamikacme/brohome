@@ -1,4 +1,5 @@
 importScripts('../tasks/google-tasks.js', '../notes/google-drive-notes.js', 'deferred-deletions.js');
+importScripts('../wallpapers/commons-cache.js', '../wallpapers/commons-worker.js');
 
 const alarmName = 'brohome-delete-queue';
 let timer;

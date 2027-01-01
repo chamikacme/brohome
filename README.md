@@ -11,7 +11,7 @@ A fast, aesthetic new tab page powered by your **Raindrop.io** bookmarks with dy
 - ⚡ **Zero-Latency Search**: 100% local, in-memory instant search across all your bookmarks with Google search fallback.
 - 🖼️ **Full-Width Preview Banners**: Displays bookmark cover images with deterministic domain-gradient and high-res icon fallbacks (no broken images).
 - ⌨️ **Keyboard Navigation**: Press `/` to search, use `↓` / `↑` to navigate cards, and `Enter` to open.
-- 🎨 **Wallpaper Switcher**: Cycle through wallpapers with the bottom-right chevron controls (persists across tabs).
+- 🎨 **Wallpaper sources**: Choose built-in wallpapers, a local image, or Wikimedia Commons Picture of the Day.
 - 🌓 **Dark & Light Glass Tone**: Switch between Frosted Midnight and Frosted Day themes in settings.
 - ⏰ **Clock & Date**: Live digital clock with configurable 24-hour and 12-hour (AM/PM) modes.
 
@@ -88,13 +88,24 @@ package can read its client credentials. Use a Desktop app credential
 dedicated to BroHome, and keep confidential Web application credentials
 on a server. BroHome uses PKCE for the authorization code exchange.
 
+## Wallpapers
+
+Open **Settings → Appearance → Wallpaper source**, choose a source, and click **Save**.
+
+- **System** cycles through BroHome’s built-in images using the homepage arrows.
+- **Custom** uses an image from your device. The image is saved in your browser profile and is available when you switch back to Custom.
+- **Wikimedia daily** displays the saved picture immediately when available. Open the homepage info icon for the creator, license, and source link.
+
+With Wikimedia selected, the first new tab of each local calendar day starts at most one automatic refresh per browser profile. Other tabs use the local Cache Storage copy. The cached image has no expiration timer. BroHome replaces it only after a new image downloads and decodes successfully, and keeps the last good image when a refresh fails. Until the first successful download it uses the local background. **Retry wallpaper download** can retry a failed download from Settings before the next day.
+
 ## Project layout
 
 - `src/dashboard/` contains the new-tab page, bookmark views, and dashboard preferences.
 - `src/bookmarks/` contains the Raindrop API client.
 - `src/tasks/` contains the Tasks widget, Google Tasks service, and shared Google authorization.
 - `src/notes/` contains the Notes widget, Drive Notes service, editor page, Notes styles, and rich editor source.
-- `src/deletions/` contains the Undo queue, dashboard notice, and background worker.
+- `src/deletions/` contains the Undo queue, dashboard notice, and shared background worker entry point.
+- `src/wallpapers/` contains the Wikimedia refresh module and shared cache configuration.
 - `src/shared/` contains the main stylesheet, row menu, and sync status UI.
 - `assets/icons/` and `assets/wallpapers/` contain the extension icons and built-in backgrounds.
 - `vendor/` contains the bundled rich editor and its license.

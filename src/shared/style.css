@@ -802,9 +802,11 @@ html[data-dock-position="right"] .container {
 
 /* Floating Controls (Chevrons & Settings) */
 .floating-controls {
+    --controls-bottom: 24px;
+    --controls-right: 24px;
     position: fixed;
-    bottom: 24px;
-    right: 24px;
+    bottom: var(--controls-bottom);
+    right: var(--controls-right);
     z-index: 45;
     display: flex;
     align-items: center;
@@ -827,6 +829,29 @@ html[data-dock-position="right"] .container {
 .control-btn.settings-btn:hover svg {
     transform: rotate(45deg);
     transition: transform 0.25s ease;
+}
+
+#wallpaperInfoBtn[hidden],
+#retryWallpaperBtn[hidden] {
+    display: none;
+}
+
+.wallpaper-info {
+    inset: auto var(--controls-right) calc(var(--controls-bottom) + var(--control-size) + 20px) auto;
+    margin: 0;
+    max-width: min(320px, calc(100vw - 48px));
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--control-radius);
+    background: var(--modal-bg);
+    color: var(--modal-text);
+    font-size: var(--type-caption);
+    overflow-wrap: anywhere;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.wallpaper-info a {
+    color: var(--accent);
 }
 
 /* Modal */
@@ -963,6 +988,21 @@ html[data-dock-position="right"] .container {
 .choice-control label:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: -1px;
+}
+
+.wallpaper-source-control {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+}
+
+.wallpaper-source-control label {
+    min-height: 36px;
+    padding: 6px 4px;
+}
+
+.wallpaper-source-control label:has(input:checked) {
+    background: var(--accent);
+    color: var(--on-accent);
 }
 
 .settings-grid {
@@ -1269,8 +1309,8 @@ select.form-input {
     }
 
     .floating-controls {
-        bottom: 76px;
-        right: 14px;
+        --controls-bottom: 76px;
+        --controls-right: 14px;
     }
 
     .settings-grid {
