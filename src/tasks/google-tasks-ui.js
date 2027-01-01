@@ -1,4 +1,4 @@
-// Google Tasks settings and dashboard. The integration can run without Raindrop.
+// Shared Google connection settings and Tasks dashboard.
 (() => {
     const element = (id) => document.getElementById(id);
     const panel = element('googleTasksPanel');
@@ -360,8 +360,8 @@
             await sync();
             const { auth } = await googleTasks.read();
             return googleTasks.hasDriveScope(auth)
-                ? 'Google Tasks and Notes connected.'
-                : 'Google Tasks connected. Authorize Google Drive to enable Notes.';
+                ? 'Google Tasks, Notes, and Bookmarks connected.'
+                : 'Google Tasks connected. Authorize Google Drive to enable Notes and Bookmarks.';
         } catch (error) {
             return `Connected. Sync failed: ${error.message}`;
         }
@@ -422,7 +422,7 @@
         restoreSettings({});
         pasted.value = '';
         setComposerOpen(false, null, false);
-        return 'Google Tasks and Notes disconnected.';
+        return 'Google Tasks, Notes, and Bookmarks disconnected.';
     }));
 
     showMore.addEventListener('click', () => {

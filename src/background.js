@@ -1,0 +1,12 @@
+importScripts(
+    'tasks/google-tasks.js',
+    'shared/google-drive.js',
+    'notes/google-drive-notes.js',
+    'deletions/deferred-deletions.js',
+    'deletions/deletion-worker.js',
+    'tasks/google-sign-in-worker.js',
+    'bookmarks/google-drive-bookmarks.js',
+    'bookmarks/bookmark-worker.js',
+    'wallpapers/commons-cache.js',
+    'wallpapers/commons-worker.js'
+);

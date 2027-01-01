@@ -1,12 +1,4 @@
-// BroHome - Optimized Raindrop.io Homepage, Grouped Collections, Keyboard Nav, Custom Tags & Web Search
-
 const STORAGE_KEYS = {
-    TOKEN: 'raindrop_token',
-    HOMEPAGE_CACHE: 'raindrop_homepage_cache',
-    ALL_CACHE: 'raindrop_all_cache',
-    TOOLS_CACHE: 'raindrop_tools_cache',
-    COLLECTIONS_CACHE: 'raindrop_collections_cache',
-    CACHE_TIME: 'raindrop_cache_time',
     BG_INDEX: 'current_bg_index',
     LOCAL_WALLPAPER_MODE: 'local_wallpaper_mode',
     CUSTOM_BG: 'custom_bg_data_url',
@@ -42,6 +34,10 @@ let commonsWallpaperUrl = '';
 let commonsWallpaperRender = 0;
 let glassTone = 'dark'; // 'dark' | 'light'
 let timeFormat = '24'; // '24' | '12'
+let dockOrder = [];
+let legacyDockOrder = [];
+let pendingDockOrder = [];
+let originalDockOrder = [];
 let dockPosition = 'bottom'; // 'bottom' | 'left' | 'right'
 let homepageTags = ['homepage'];
 let pendingHomepageTags = new Set(['homepage']);
@@ -66,8 +62,6 @@ const nextBgBtn = document.getElementById('nextBgBtn');
 const modalBackdrop = document.getElementById('modalBackdrop');
 const modalCloseBtn = document.getElementById('modalCloseBtn');
 const modalSaveBtn = document.getElementById('modalSaveBtn');
-const disconnectBtn = document.getElementById('disconnectBtn');
-const tokenInput = document.getElementById('tokenInput');
 const glassToneChoices = document.getElementById('glassToneChoices');
 const timeFormatChoices = document.getElementById('timeFormatChoices');
 const dockPositionSelect = document.getElementById('dockPositionSelect');
@@ -241,8 +235,7 @@ function preloadWallpapers() {
 // 5. Bookmark Helpers & Card Creation
 function isHomepageBookmark(item) {
     if (!item || !item.tags || !Array.isArray(item.tags)) return false;
-    const active = (homepageTags && homepageTags.length > 0) ? homepageTags : ['homepage'];
-    const lowerActive = active.map(t => t.trim().toLowerCase());
+    const lowerActive = homepageTags.map(t => t.trim().toLowerCase());
     return item.tags.some(t => typeof t === 'string' && lowerActive.includes(t.trim().toLowerCase()));
 }
 
@@ -413,16 +406,10 @@ function renderHomepageView() {
     bookmarkContainer.innerHTML = '';
 
     if (!homepageBookmarks || homepageBookmarks.length === 0) {
-        const tagLabels = (homepageTags && homepageTags.length > 0) ? homepageTags : ['homepage'];
-        const formattedTags = tagLabels.map(t => `#${escapeHtml(t)}`).join(', ');
-        const boldTags = tagLabels.map(t => `<strong>${escapeHtml(t)}</strong>`).join(' or ');
-
-        bookmarkContainer.innerHTML = `
-            <div class="empty-state">
-                <h3>No Bookmarks Tagged ${formattedTags}</h3>
-                <p>Tag any bookmark in Raindrop with ${boldTags} to display it here on your home screen.</p>
-            </div>
-        `;
+        const tags = homepageTags.map(tag => '#' + escapeHtml(tag)).join(', ');
+        bookmarkContainer.innerHTML = tags
+            ? '<div class="empty-state"><p>No bookmarks match ' + tags + '.</p></div>'
+            : '<div class="empty-state"><p>Select Quick Access tags in Settings.</p></div>';
         return;
     }
 
@@ -485,7 +472,7 @@ function appendBookmarkCollections() {
         bookmarkContainer.innerHTML = `
             <div class="empty-state">
                 <h3>No Bookmarks Found</h3>
-                <p>No bookmarks found in your Raindrop library.</p>
+                <p>No bookmarks found in your Google Drive library.</p>
             </div>
         `;
         return;
@@ -526,7 +513,12 @@ function appendBookmarkCollections() {
 }
 
 function updateActiveView() {
-    if (viewMode === 'homepage') {
+    if (!googleTasks.hasDriveScope(bookmarkAuth)) {
+        showSetupState('Connect Google Drive to load bookmarks.', 'Connect Google');
+    } else if (!bookmarkCache?.fileId) {
+        if (bookmarkCache) showSetupState('Import your Raindrop library to get started.', 'Open import settings');
+        else bookmarkContainer.innerHTML = '';
+    } else if (viewMode === 'homepage') {
         renderHomepageView();
     } else {
         renderGroupedCollectionsView();
@@ -587,95 +579,199 @@ function createFallbackToolIcon(item) {
     return iconWrap;
 }
 
-function renderToolsDock(items) {
-    if (!toolsDock || !dockItems) return;
-
-    if (!items || items.length === 0) {
-        toolsDock.style.display = 'none';
-        dockItems.innerHTML = '';
-        return;
-    }
-
-    // Deduplicate items by _id or link
-    const seen = new Set();
-    const unique = [];
-    for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const id = item._id || item.link;
-        if (!seen.has(id)) {
-            seen.add(id);
-            unique.push(item);
-        }
-    }
-
-    if (unique.length === 0) {
-        toolsDock.style.display = 'none';
-        dockItems.innerHTML = '';
-        return;
-    }
-
-    toolsDock.style.display = 'flex';
-    dockItems.innerHTML = '';
-
-    const fragment = document.createDocumentFragment();
-
-    for (let i = 0; i < unique.length; i++) {
-        const item = unique[i];
-        const cleanDomain = getCleanDomain(item.domain, item.link);
-        const title = item.title || cleanDomain || 'Tool';
-
-        const dockLink = document.createElement('a');
-        dockLink.className = 'dock-item';
-        dockLink.href = item.link;
-        dockLink.target = '_self';
-        dockLink.rel = 'noopener';
-        dockLink.setAttribute('aria-label', title);
-
-        // Tooltip
-        const tooltip = document.createElement('span');
-        tooltip.className = 'dock-tooltip';
-        tooltip.textContent = title;
-        dockLink.appendChild(tooltip);
-
-        // Website icon (or proper fallback icon)
-        if (canLoadSiteIcon(cleanDomain)) {
-            const img = document.createElement('img');
-            img.className = 'dock-icon';
-            img.alt = title;
-            img.loading = 'lazy';
-
-            attachSmartIcon(img, cleanDomain, item.link, () => {
-                img.remove();
-                if (!dockLink.querySelector('.dock-proper-icon')) {
-                    const properIcon = createFallbackToolIcon(item);
-                    dockLink.insertBefore(properIcon, tooltip);
-                }
-            });
-
-            dockLink.appendChild(img);
-        } else {
-            const properIcon = createFallbackToolIcon(item);
-            dockLink.insertBefore(properIcon, tooltip);
-        }
-
-        fragment.appendChild(dockLink);
-    }
-
-    dockItems.appendChild(fragment);
+function dockItemId(item) {
+    return String(item._id ?? item.link);
 }
 
-function showSetupState() {
+function orderedDockItems(items, order) {
+    const remaining = new Map();
+    for (const item of items) {
+        const id = dockItemId(item);
+        if (!remaining.has(id)) remaining.set(id, item);
+    }
+    const ordered = [];
+    for (const id of order) {
+        if (remaining.has(id)) {
+            ordered.push(remaining.get(id));
+            remaining.delete(id);
+        }
+    }
+    return ordered.concat([...remaining.values()]);
+}
+
+function preserveMissingDockItems(visibleOrder, savedOrder) {
+    const visibleIds = new Set(visibleOrder);
+    return [...visibleOrder, ...savedOrder.filter(id => !visibleIds.has(id))];
+}
+
+function createDockLink(item) {
+    const cleanDomain = getCleanDomain(item.domain, item.link);
+    const title = item.title || cleanDomain || 'Tool';
+
+    const dockLink = document.createElement('a');
+    dockLink.className = 'dock-item';
+    dockLink.href = item.link;
+    dockLink.target = '_self';
+    dockLink.rel = 'noopener';
+    dockLink.dataset.dockId = dockItemId(item);
+    dockLink.setAttribute('aria-label', title);
+
+    // Tooltip
+    const tooltip = document.createElement('span');
+    tooltip.className = 'dock-tooltip';
+    tooltip.textContent = title;
+    dockLink.appendChild(tooltip);
+
+    // Website icon (or proper fallback icon)
+    if (canLoadSiteIcon(cleanDomain)) {
+        const img = document.createElement('img');
+        img.className = 'dock-icon';
+        img.draggable = false;
+        img.alt = title;
+        img.loading = 'lazy';
+
+        attachSmartIcon(img, cleanDomain, item.link, () => {
+            img.remove();
+            if (!dockLink.querySelector('.dock-proper-icon')) {
+                const properIcon = createFallbackToolIcon(item);
+                dockLink.insertBefore(properIcon, tooltip);
+            }
+        });
+
+        dockLink.appendChild(img);
+    } else {
+        const properIcon = createFallbackToolIcon(item);
+        dockLink.insertBefore(properIcon, tooltip);
+    }
+
+    return dockLink;
+}
+
+const dockLinkSignatures = new WeakMap();
+
+function renderToolsDock(items) {
+    if (!toolsDock || !dockItems) return;
+    const ordered = orderedDockItems(items, dockOrder);
+    const existing = Array.from(dockItems.children);
+    const byId = new Map(existing.map(link => [link.dataset.dockId, link]));
+    const next = ordered.map(item => {
+        const signature = JSON.stringify([item.link, item.title, item.domain, item.tags]);
+        const link = byId.get(dockItemId(item));
+        if (link && dockLinkSignatures.get(link) === signature) return link;
+
+        const created = createDockLink(item);
+        dockLinkSignatures.set(created, signature);
+        return created;
+    });
+    if (next.length === existing.length && next.every((link, index) => link === existing[index])) return;
+
+    clearDockDrag();
+    toolsDock.style.display = next.length ? 'flex' : 'none';
+    const retained = new Set(next);
+    for (const link of existing) {
+        if (!retained.has(link)) link.remove();
+    }
+    for (const [index, link] of next.entries()) {
+        link.draggable = next.length > 1;
+        const current = dockItems.children[index] ?? null;
+        if (link !== current) dockItems.insertBefore(link, current);
+    }
+}
+
+let draggedDockItem;
+let dockDropMarker;
+let pendingDockSave;
+
+function setDockDropMarker(item, after = false) {
+    dockDropMarker?.classList.remove('dock-drop-before', 'dock-drop-after');
+    dockDropMarker = item;
+    item?.classList.add(after ? 'dock-drop-after' : 'dock-drop-before');
+}
+
+function clearDockDrag() {
+    draggedDockItem?.classList.remove('dock-drag-source');
+    draggedDockItem = null;
+    setDockDropMarker(null);
+}
+
+function dockDropPosition(event) {
+    const horizontal = dockPosition === 'bottom';
+    const pointer = horizontal ? event.clientX : event.clientY;
+    const siblings = Array.from(dockItems.children).filter(item => item !== draggedDockItem);
+    const index = siblings.findIndex(item => {
+        const rect = item.getBoundingClientRect();
+        const midpoint = horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+        return pointer < midpoint;
+    });
+    return { siblings, index: index < 0 ? siblings.length : index };
+}
+
+dockItems.addEventListener('dragstart', event => {
+    const item = event.target.closest('.dock-item[draggable="true"]');
+    if (!item || !event.dataTransfer) return;
+    draggedDockItem = item;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-brohome-dock-item', item.dataset.dockId);
+    item.classList.add('dock-drag-source');
+});
+
+dockItems.addEventListener('dragover', event => {
+    if (!draggedDockItem || !event.dataTransfer) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const { siblings, index } = dockDropPosition(event);
+    setDockDropMarker(siblings[index] || siblings.at(-1), index === siblings.length);
+});
+
+dockItems.addEventListener('dragleave', event => {
+    if (!dockItems.contains(event.relatedTarget)) setDockDropMarker(null);
+});
+dockItems.addEventListener('dragend', clearDockDrag);
+
+dockItems.addEventListener('drop', async event => {
+    if (!draggedDockItem) return;
+    event.preventDefault();
+    const { siblings, index } = dockDropPosition(event);
+    const item = draggedDockItem;
+    const current = Array.from(dockItems.children, link => link.dataset.dockId);
+    const next = siblings.map(link => link.dataset.dockId);
+    next.splice(index, 0, item.dataset.dockId);
+    clearDockDrag();
+    if (next.every((id, position) => id === current[position])) return;
+
+    const change = {
+        order: preserveMissingDockItems(next, dockOrder),
+        connectionId: bookmarkAuth?.connectionId
+    };
+    pendingDockSave = change;
+    dockOrder = change.order;
+    dockItems.insertBefore(item, siblings[index] ?? null);
+    document.getElementById('dockDragStatus').textContent =
+        item.getAttribute('aria-label') + ' moved to position ' + (index + 1) + '.';
+
+    try {
+        const saved = await googleDriveBookmarks.saveDockOrder(change.order, change.connectionId);
+        if (bookmarkAuth?.connectionId === change.connectionId) bookmarkCache = saved;
+        if (pendingDockSave !== change) return;
+        pendingDockSave = null;
+        showBookmarkStatus('');
+    } catch (error) {
+        if (pendingDockSave !== change) return;
+        pendingDockSave = null;
+        dockOrder = savedDockOrder();
+        renderToolsDock(toolsBookmarks);
+        showBookmarkStatus('Could not sync the dock order. ' + error.message);
+    }
+});
+
+function showSetupState(message, buttonLabel) {
     setBookmarkHeading('Quick Access');
     toggleViewBtn.style.display = 'none';
-    if (toolsDock) toolsDock.style.display = 'none';
-    bookmarkContainer.innerHTML = `
-        <div class="empty-state">
-            <h3>Connect Raindrop.io</h3>
-            <p>Connect your Raindrop account to display your bookmarks directly on your new tab page.</p>
-            <button id="setupPromptBtn" class="btn-primary">Connect Raindrop Token</button>
-        </div>
-    `;
-    document.getElementById('setupPromptBtn')?.addEventListener('click', () => openModal('connectionsTab', true));
+    bookmarkContainer.innerHTML = '<div class="empty-state"><p></p><button type="button" class="btn-primary"></button></div>';
+    bookmarkContainer.querySelector('p').textContent = message;
+    const button = bookmarkContainer.querySelector('button');
+    button.textContent = buttonLabel;
+    button.addEventListener('click', () => openModal('connectionsTab'));
 }
 
 // 7. Toggle View Button ("Show all" <-> "Show homepage")
@@ -896,35 +992,18 @@ function renderTagChips(tagsList) {
     updateTagPicker();
 }
 
-async function populateTagSelector(token) {
-    tagChipsContainer.innerHTML = '<div style="font-size: 0.8rem; opacity: 0.6; padding: 4px;">Loading tags...</div>';
-
-    // 1. Fetch tags from Raindrop API
-    const apiTags = await fetchRaindropTags(token);
-
-    // 2. Aggregate tags from API and local bookmarks
+function populateTagSelector() {
     const tagMap = new Map();
-
-    apiTags.forEach(t => {
-        if (t && t._id) {
-            tagMap.set(t._id.toLowerCase(), { name: t._id, count: t.count || 0 });
+    for (const bookmark of allBookmarks) {
+        const names = new Map((bookmark.tags || []).filter(tag => typeof tag === 'string' && tag.trim())
+            .map(tag => [tag.trim().toLowerCase(), tag.trim()]));
+        for (const [key, name] of names) {
+            const existing = tagMap.get(key);
+            if (existing) existing.count++;
+            else tagMap.set(key, { name, count: 1 });
         }
-    });
+    }
 
-    allBookmarks.forEach(b => {
-        if (Array.isArray(b.tags)) {
-            b.tags.forEach(t => {
-                if (typeof t === 'string' && t.trim()) {
-                    const lower = t.trim().toLowerCase();
-                    if (!tagMap.has(lower)) {
-                        tagMap.set(lower, { name: t.trim(), count: 1 });
-                    }
-                }
-            });
-        }
-    });
-
-    // 3. Make sure any active/pending homepage tag is in the list
     pendingHomepageTags.forEach(t => {
         const lower = t.toLowerCase();
         if (!tagMap.has(lower)) {
@@ -975,11 +1054,6 @@ customTagInput?.addEventListener('keydown', (e) => {
 const settingsTabs = [...modalBackdrop.querySelectorAll('[role="tab"]')];
 const preferenceActions = document.getElementById('preferenceActions');
 const preferenceFields = [glassToneChoices, timeFormatChoices, dockPositionSelect, wallpaperSourceChoices, ...Object.values(dashboardFields)];
-const raindropSetup = document.getElementById('raindropSetup');
-const raindropSetupToggle = document.getElementById('raindropSetupToggle');
-const raindropConnectBtn = document.getElementById('raindropConnectBtn');
-const raindropConnectionStatus = document.getElementById('raindropConnectionStatus');
-const raindropFeedback = document.getElementById('raindropConnectionFeedback');
 let savedPreferencesSignature;
 let settingsOpener;
 
@@ -1008,6 +1082,53 @@ for (const tab of settingsTabs) {
     });
 }
 
+const dockOrderList = document.getElementById('dockOrderList');
+const dockOrderEmpty = document.getElementById('dockOrderEmpty');
+const dockOrderStatus = document.getElementById('dockOrderStatus');
+const dockOrderError = document.getElementById('dockOrderError');
+
+function renderDockOrderSettings(focusId, direction) {
+    const items = orderedDockItems(toolsBookmarks, pendingDockOrder);
+    dockOrderEmpty.hidden = items.length > 0;
+    const rows = items.map((item, index) => {
+        const id = dockItemId(item);
+        const title = item.title || getCleanDomain(item.domain, item.link) || 'Tool';
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = title;
+        const actions = document.createElement('div');
+        actions.className = 'dock-order-actions';
+        for (const offset of [-1, 1]) {
+            const button = document.createElement('button');
+            const action = offset < 0 ? 'Move up' : 'Move down';
+            button.type = 'button';
+            button.className = 'btn-secondary control-icon';
+            button.title = action;
+            button.setAttribute('aria-label', action + ': ' + title);
+            button.innerHTML = '<svg class="action-icon" aria-hidden="true"><use href="#icon-chevron"/></svg>';
+            if (offset < 0) button.classList.add('dock-order-up');
+            button.disabled = !items[index + offset];
+            button.addEventListener('click', () => {
+                const next = items.map(dockItemId);
+                [next[index], next[index + offset]] = [next[index + offset], next[index]];
+                pendingDockOrder = preserveMissingDockItems(next, pendingDockOrder);
+                renderDockOrderSettings(id, offset);
+                dockOrderStatus.textContent = title + ' moved to position ' + (index + offset + 1) + '.';
+                updatePreferenceSaveState();
+            });
+            actions.appendChild(button);
+        }
+        row.append(label, actions);
+        return row;
+    });
+    dockOrderList.replaceChildren(...rows);
+    if (focusId !== undefined) {
+        const buttons = rows[items.findIndex(item => dockItemId(item) === focusId)]?.querySelectorAll('button');
+        const preferred = buttons?.[direction < 0 ? 0 : 1];
+        (preferred?.disabled ? Array.from(buttons).find(button => !button.disabled) : preferred)?.focus();
+    }
+}
+
 function preferencesSignature() {
     return JSON.stringify([
         ...preferenceFields.map(readPreferenceField),
@@ -1015,8 +1136,12 @@ function preferencesSignature() {
     ]);
 }
 
+function hasDockOrderChanges() {
+    return JSON.stringify(pendingDockOrder) !== JSON.stringify(originalDockOrder);
+}
+
 function updatePreferenceSaveState() {
-    modalSaveBtn.disabled = preferencesSignature() === savedPreferencesSignature;
+    modalSaveBtn.disabled = !hasDockOrderChanges() && preferencesSignature() === savedPreferencesSignature;
 }
 
 for (const field of preferenceFields) field.addEventListener('input', updatePreferenceSaveState);
@@ -1032,27 +1157,8 @@ function updateTagPicker() {
     document.getElementById('selectedTagCount').textContent = `${pendingHomepageTags.size} selected`;
 }
 
-function setRaindropSetup(open) {
-    raindropSetup.hidden = !open;
-    raindropSetupToggle.setAttribute('aria-expanded', String(open));
-    raindropSetupToggle.textContent = open ? 'Cancel' : 'Connect';
-}
-
-function showRaindropConnection(connected) {
-    raindropConnectionStatus.textContent = connected ? 'Connected' : 'Disconnected';
-    raindropConnectionStatus.dataset.connected = String(connected);
-    disconnectBtn.hidden = !connected;
-    raindropSetupToggle.hidden = connected;
-    setRaindropSetup(false);
-}
-
-raindropSetupToggle.addEventListener('click', () => {
-    setRaindropSetup(raindropSetup.hidden);
-    if (!raindropSetup.hidden) tokenInput.focus();
-});
-
 customTagInput.addEventListener('input', updateTagPicker);
-async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
+async function openModal(tabId = 'appearanceTab') {
     settingsOpener = document.activeElement;
     await dashboardPreferencesReady;
     for (const [name, field] of Object.entries(dashboardFields)) {
@@ -1060,7 +1166,6 @@ async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
     }
     wallpaperDimmingValue.value = dashboardPreferences.wallpaperDimming + '%';
     const data = await getStoredData([
-        STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.GLASS_THEME,
         STORAGE_KEYS.TIME_FORMAT,
         STORAGE_KEYS.DOCK_POSITION,
@@ -1071,22 +1176,18 @@ async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
         STORAGE_KEYS.HOMEPAGE_TAGS
     ]);
 
-    const token = data[STORAGE_KEYS.TOKEN] || '';
-    tokenInput.value = '';
-    raindropFeedback.textContent = '';
     writePreferenceField(glassToneChoices, data[STORAGE_KEYS.GLASS_THEME] || 'dark');
     writePreferenceField(timeFormatChoices, data[STORAGE_KEYS.TIME_FORMAT] || '24');
     writePreferenceField(wallpaperSourceChoices, data[commonsWallpaper.enabledKey] ? 'wikimedia'
         : data[STORAGE_KEYS.LOCAL_WALLPAPER_MODE] || (data[STORAGE_KEYS.CUSTOM_BG] ? 'custom' : 'system'));
     dockPositionSelect.value = data[STORAGE_KEYS.DOCK_POSITION] || 'bottom';
-    showRaindropConnection(Boolean(token));
 
     customBgDataUrl = data[STORAGE_KEYS.CUSTOM_BG] || '';
     customBgName = data[STORAGE_KEYS.CUSTOM_BG_NAME] || '';
     updateCustomBgUI();
 
     // Initialize tags
-    if (Array.isArray(data[STORAGE_KEYS.HOMEPAGE_TAGS]) && data[STORAGE_KEYS.HOMEPAGE_TAGS].length > 0) {
+    if (Array.isArray(data[STORAGE_KEYS.HOMEPAGE_TAGS])) {
         homepageTags = data[STORAGE_KEYS.HOMEPAGE_TAGS];
     } else {
         homepageTags = ['homepage'];
@@ -1095,16 +1196,17 @@ async function openModal(tabId = 'appearanceTab', showRaindropSetup = false) {
 
     customTagInput.value = '';
     updateTagPicker();
-    populateTagSelector(token);
+    populateTagSelector();
+    originalDockOrder = [...dockOrder];
+    pendingDockOrder = [...dockOrder];
+    dockOrderStatus.textContent = '';
+    dockOrderError.hidden = true;
+    renderDockOrderSettings();
     savedPreferencesSignature = preferencesSignature();
     updatePreferenceSaveState();
 
     modalBackdrop.classList.add('active');
     activateSettingsTab(document.getElementById(tabId), true);
-    if (showRaindropSetup && !token) {
-        setRaindropSetup(true);
-        tokenInput.focus();
-    }
 }
 
 function closeModal() {
@@ -1147,6 +1249,20 @@ modalSaveBtn.addEventListener('click', async () => {
         wallpaperSaveError.hidden = false;
         return;
     }
+    dockOrderError.hidden = true;
+    if (hasDockOrderChanges()) {
+        try {
+            await googleDriveBookmarks.saveDockOrder(pendingDockOrder, bookmarkAuth?.connectionId);
+        } catch (error) {
+            dockOrderError.textContent = 'Could not sync the dock order. ' + error.message;
+            dockOrderError.hidden = false;
+            activateSettingsTab(document.getElementById('dashboardTab'), true);
+            dockOrderError.closest('details').open = true;
+            dockOrderError.scrollIntoView({ block: 'nearest' });
+            updatePreferenceSaveState();
+            return;
+        }
+    }
     const selectedTone = readPreferenceField(glassToneChoices);
     const selectedFormat = readPreferenceField(timeFormatChoices);
     const selectedDockPos = dockPositionSelect.value;
@@ -1156,8 +1272,7 @@ modalSaveBtn.addEventListener('click', async () => {
     setDockPosition(selectedDockPos);
 
     // Save selected homepage tags
-    const newTags = Array.from(pendingHomepageTags).filter(Boolean);
-    const finalTags = newTags.length > 0 ? newTags : ['homepage'];
+    const finalTags = Array.from(pendingHomepageTags).filter(Boolean);
     const tagsChanged = JSON.stringify(finalTags) !== JSON.stringify(homepageTags);
 
     const previousDefaultView = dashboardPreferences.bookmarkView;
@@ -1180,186 +1295,143 @@ modalSaveBtn.addEventListener('click', async () => {
         [STORAGE_KEYS.DASHBOARD]: preferences
     });
 
-    const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
-    const token = stored[STORAGE_KEYS.TOKEN] || '';
-
-    if (tagsChanged) {
-        // Token didn't change, but tags did: re-filter immediately and pull any new tag bookmarks
-        homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
-        updateSearchPool();
-        updateActiveView();
-
-        await setStoredData({ [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks });
-
-        if (token) {
-            fetchHomepageTaggedBookmarks(token, homepageTags).then(async (newTaggedItems) => {
-                if (newTaggedItems && newTaggedItems.length > 0) {
-                    const bookmarkMap = new Map();
-                    allBookmarks.forEach(item => bookmarkMap.set(item._id, item));
-                    newTaggedItems.forEach(item => bookmarkMap.set(item._id, item));
-                    allBookmarks = Array.from(bookmarkMap.values());
-                    homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
-                    toolsBookmarks = allBookmarks.filter(isToolsBookmark);
-                    updateSearchPool();
-                    await setStoredData({
-                        [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
-                        [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
-                        [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks
-                    });
-                    renderToolsDock(toolsBookmarks);
-                    if (viewMode === 'homepage' && !searchInput.value) {
-                        renderHomepageView();
-                    }
-                }
-            });
-        }
-    } else if (defaultViewChanged && token && !searchInput.value) {
-        updateActiveView();
-    }
-
+    if (tagsChanged) homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+    if ((tagsChanged || defaultViewChanged) && !searchInput.value) updateActiveView();
     closeModal();
 });
 
-raindropConnectBtn.addEventListener('click', async () => {
-    const token = tokenInput.value.trim();
-    if (!token) {
-        raindropFeedback.textContent = 'Enter your Raindrop test token.';
-        tokenInput.focus();
-        return;
+const bookmarkStatus = document.getElementById('bookmarkSyncStatus');
+const migrationStatus = document.getElementById('bookmarkMigrationStatus');
+const importForm = document.getElementById('raindropImportForm');
+const importButton = document.getElementById('raindropImportBtn');
+const importToken = document.getElementById('raindropImportToken');
+let bookmarkAuth;
+let bookmarkCache;
+
+function renderBookmarkMigration() {
+    const connected = googleTasks.hasDriveScope(bookmarkAuth);
+    const imported = Boolean(bookmarkCache?.library?.importedAt);
+    importForm.hidden = !connected || !bookmarkCache || imported;
+    if (!connected) migrationStatus.textContent = 'Connect Google Drive to import bookmarks.';
+    else if (importButton.disabled && bookmarkCache && !imported) return;
+    else if (!bookmarkCache) migrationStatus.textContent = 'Checking Google Drive for your bookmark library…';
+    else if (imported) {
+        importToken.value = '';
+        migrationStatus.textContent = bookmarkCache.library.items.length + ' bookmarks stored in Google Drive. Raindrop import complete.';
+    } else migrationStatus.textContent = 'Copy your Raindrop bookmarks, tags, and collections to Google Drive.';
+}
+
+function savedDockOrder() {
+    return googleDriveBookmarks.normalizeDockOrder(bookmarkCache?.library?.dockOrder) ?? legacyDockOrder;
+}
+
+function renderBookmarkLibrary(entry) {
+    bookmarkCache = entry?.connectionId === bookmarkAuth?.connectionId && googleTasks.hasDriveScope(bookmarkAuth)
+        ? entry : null;
+    const library = bookmarkCache?.library;
+    if (pendingDockSave && (pendingDockSave.connectionId !== bookmarkAuth?.connectionId || !bookmarkCache?.fileId)) {
+        pendingDockSave = null;
     }
-
-    raindropConnectBtn.disabled = true;
-    raindropFeedback.textContent = 'Connecting…';
-    try {
-        const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
-            fetchCollections(token),
-            fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token, homepageTags),
-            fetchToolsTaggedBookmarks(token)
-        ]);
-
-        collections = fetchedCols;
-
-        const bookmarkMap = new Map();
-        fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
-        fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
-        fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
-        allBookmarks = Array.from(bookmarkMap.values());
-
-        homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
-        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
-        fetchedTools.forEach(item => {
-            if (!toolsBookmarks.some(b => b._id === item._id)) {
-                toolsBookmarks.push(item);
-            }
-        });
-
-        updateSearchPool();
-
-        await setStoredData({
-            [STORAGE_KEYS.TOKEN]: token,
-            [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
-            [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
-            [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
-            [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
-            [STORAGE_KEYS.CACHE_TIME]: Date.now()
-        });
-
-        renderToolsDock(toolsBookmarks);
-        viewMode = dashboardPreferences.bookmarkView;
-        updateActiveView();
-        tokenInput.value = '';
-        showRaindropConnection(true);
-        raindropFeedback.textContent = '';
-        populateTagSelector(token);
-        disconnectBtn.focus();
-    } catch (error) {
-        raindropFeedback.textContent = `Connection failed: ${error.message}`;
-    } finally {
-        raindropConnectBtn.disabled = false;
+    dockOrder = pendingDockSave?.order ?? savedDockOrder();
+    // Preserve every link in Drive, but only create dashboard links for safe URL schemes.
+    allBookmarks = (library?.items || []).filter(item => {
+        try {
+            return ['http:', 'https:', 'ftp:'].includes(new URL(item.link).protocol);
+        } catch {
+            return false;
+        }
+    });
+    collections = library?.collections || [];
+    homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
+    toolsBookmarks = allBookmarks.filter(isToolsBookmark);
+    updateSearchPool();
+    renderToolsDock(toolsBookmarks);
+    renderBookmarkMigration();
+    if (modalBackdrop.classList.contains('active')) {
+        populateTagSelector();
+        if (!hasDockOrderChanges()) {
+            originalDockOrder = [...dockOrder];
+            pendingDockOrder = [...dockOrder];
+        }
+        renderDockOrderSettings();
     }
-});
-disconnectBtn.addEventListener('click', async () => {
-    if (confirm('Disconnect Raindrop.io from BroHome?')) {
-        await chrome.storage.local.remove([
-            STORAGE_KEYS.TOKEN,
-            STORAGE_KEYS.HOMEPAGE_CACHE,
-            STORAGE_KEYS.ALL_CACHE,
-            STORAGE_KEYS.TOOLS_CACHE,
-            STORAGE_KEYS.COLLECTIONS_CACHE,
-            STORAGE_KEYS.CACHE_TIME
-        ]);
-        homepageBookmarks = [];
-        allBookmarks = [];
-        toolsBookmarks = [];
-        collections = [];
-        searchPool = [];
-        renderToolsDock([]);
-        showSetupState();
-        showRaindropConnection(false);
-        tokenInput.value = '';
-        raindropFeedback.textContent = '';
-        raindropSetupToggle.focus();
-    }
-});
+    if (searchInput.value && bookmarkCache?.fileId) searchInput.dispatchEvent(new Event('input'));
+    else updateActiveView();
+}
 
-// Refresh / Sync button
-refreshBtn.addEventListener('click', async () => {
+function showBookmarkStatus(message) {
+    bookmarkStatus.textContent = message;
+    bookmarkStatus.hidden = !message;
+}
+
+let bookmarkSync;
+function refreshBookmarks(force = false) {
+    if (bookmarkSync) return bookmarkSync;
+    const connectionId = bookmarkAuth?.connectionId;
     refreshBtn.disabled = true;
-    try {
-        const stored = await getStoredData([STORAGE_KEYS.TOKEN]);
-        const token = stored[STORAGE_KEYS.TOKEN];
-        if (!token) {
-            await openModal('connectionsTab', true);
-            return;
-        }
-
-        refreshBtn.setAttribute('data-syncing', '');
-        const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
-            fetchCollections(token),
-            fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token, homepageTags),
-            fetchToolsTaggedBookmarks(token)
-        ]);
-
-        collections = fetchedCols;
-
-        const bookmarkMap = new Map();
-        fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
-        fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
-        fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
-        allBookmarks = Array.from(bookmarkMap.values());
-
-        homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
-        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
-        fetchedTools.forEach(item => {
-            if (!toolsBookmarks.some(b => b._id === item._id)) {
-                toolsBookmarks.push(item);
-            }
-        });
-
-        updateSearchPool();
-
-        await setStoredData({
-            [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
-            [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
-            [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
-            [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
-            [STORAGE_KEYS.CACHE_TIME]: Date.now()
-        });
-
-        renderToolsDock(toolsBookmarks);
-
-        if (!searchInput.value) {
-            updateActiveView();
-        }
-    } catch (err) {
-        alert(`Refresh failed: ${err.message}`);
-    } finally {
+    refreshBtn.setAttribute('data-syncing', '');
+    showBookmarkStatus('');
+    bookmarkSync = googleDriveBookmarks.sync(force).then(entry => {
+        if (entry && bookmarkAuth?.connectionId === connectionId) renderBookmarkLibrary(entry);
+    }).catch(error => {
+        if (bookmarkAuth?.connectionId !== connectionId || !googleTasks.hasDriveScope(bookmarkAuth)) return;
+        const message = 'Could not sync bookmarks. ' + error.message;
+        showBookmarkStatus(message);
+        if (!bookmarkCache) migrationStatus.textContent = message;
+    }).finally(() => {
+        bookmarkSync = null;
         refreshBtn.removeAttribute('data-syncing');
         refreshBtn.disabled = false;
+        if (googleTasks.hasDriveScope(bookmarkAuth) && bookmarkAuth.connectionId !== connectionId) {
+            void refreshBookmarks();
+        }
+    });
+    return bookmarkSync;
+}
+
+refreshBtn.addEventListener('click', () => {
+    if (!googleTasks.hasDriveScope(bookmarkAuth)) void openModal('connectionsTab');
+    else void refreshBookmarks(true);
+});
+
+importForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    importButton.disabled = true;
+    migrationStatus.textContent = 'Importing bookmarks to Google Drive…';
+    try {
+        const entry = await googleDriveBookmarks.importFromRaindrop(importToken.value.trim());
+        if (bookmarkAuth?.connectionId === entry.connectionId) renderBookmarkLibrary(entry);
+        showBookmarkStatus('');
+    } catch (error) {
+        migrationStatus.textContent = error.message;
+    } finally {
+        importButton.disabled = false;
     }
 });
+
+async function initBookmarks() {
+    const authKey = googleTasks.keys.auth;
+    const { cacheKey } = googleDriveBookmarks;
+    const data = await chrome.storage.local.get([authKey, cacheKey]);
+    bookmarkAuth = data[authKey];
+    renderBookmarkLibrary(data[cacheKey]);
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local' || !(changes[authKey] || changes[cacheKey])) return;
+        const previousAuth = bookmarkAuth;
+        if (changes[authKey]) bookmarkAuth = changes[authKey].newValue;
+        const connectionChanged = previousAuth?.connectionId !== bookmarkAuth?.connectionId ||
+            googleTasks.hasDriveScope(previousAuth) !== googleTasks.hasDriveScope(bookmarkAuth);
+        if (!connectionChanged && !changes[cacheKey]) return;
+        if (connectionChanged) showBookmarkStatus('');
+        renderBookmarkLibrary(changes[cacheKey] ? changes[cacheKey].newValue : bookmarkCache);
+        if (connectionChanged && googleTasks.hasDriveScope(bookmarkAuth)) void refreshBookmarks();
+    });
+    if (googleTasks.hasDriveScope(bookmarkAuth)) {
+        const navigation = performance.getEntriesByType('navigation')[0];
+        void refreshBookmarks(navigation?.type === 'reload');
+    }
+}
 
 // 12. Background Switcher & Local Custom Background
 function updateCustomBgUI() {
@@ -1580,11 +1652,6 @@ nextBgBtn?.addEventListener('click', () => {
 async function init() {
     viewMode = (await dashboardPreferencesReady).bookmarkView;
     const stored = await getStoredData([
-        STORAGE_KEYS.TOKEN,
-        STORAGE_KEYS.HOMEPAGE_CACHE,
-        STORAGE_KEYS.ALL_CACHE,
-        STORAGE_KEYS.TOOLS_CACHE,
-        STORAGE_KEYS.COLLECTIONS_CACHE,
         STORAGE_KEYS.BG_INDEX,
         commonsWallpaper.enabledKey,
         STORAGE_KEYS.LOCAL_WALLPAPER_MODE,
@@ -1593,8 +1660,11 @@ async function init() {
         STORAGE_KEYS.GLASS_THEME,
         STORAGE_KEYS.TIME_FORMAT,
         STORAGE_KEYS.DOCK_POSITION,
-        STORAGE_KEYS.HOMEPAGE_TAGS
+        STORAGE_KEYS.HOMEPAGE_TAGS,
+        googleDriveBookmarks.legacyDockOrderKey
     ]);
+
+    legacyDockOrder = googleDriveBookmarks.normalizeDockOrder(stored[googleDriveBookmarks.legacyDockOrderKey]) ?? [];
 
     // Restore Theme & Time Format
     if (stored[STORAGE_KEYS.GLASS_THEME]) {
@@ -1616,7 +1686,7 @@ async function init() {
     }
 
     // Restore Homepage Tags
-    if (Array.isArray(stored[STORAGE_KEYS.HOMEPAGE_TAGS]) && stored[STORAGE_KEYS.HOMEPAGE_TAGS].length > 0) {
+    if (Array.isArray(stored[STORAGE_KEYS.HOMEPAGE_TAGS])) {
         homepageTags = stored[STORAGE_KEYS.HOMEPAGE_TAGS];
     } else {
         homepageTags = ['homepage'];
@@ -1639,89 +1709,7 @@ async function init() {
     // Preload wallpapers in idle/background for zero-flicker cycling
     preloadWallpapers();
 
-    const token = stored[STORAGE_KEYS.TOKEN];
-    if (!token) {
-        showSetupState();
-        return;
-    }
-
-    // 1. Instant Cache Render
-    if (stored[STORAGE_KEYS.HOMEPAGE_CACHE]) {
-        homepageBookmarks = stored[STORAGE_KEYS.HOMEPAGE_CACHE].filter(isHomepageBookmark);
-    }
-    if (stored[STORAGE_KEYS.ALL_CACHE]) {
-        allBookmarks = stored[STORAGE_KEYS.ALL_CACHE];
-    }
-    if (stored[STORAGE_KEYS.TOOLS_CACHE]) {
-        toolsBookmarks = stored[STORAGE_KEYS.TOOLS_CACHE];
-    } else if (allBookmarks.length > 0) {
-        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
-    }
-    if (stored[STORAGE_KEYS.COLLECTIONS_CACHE]) {
-        collections = stored[STORAGE_KEYS.COLLECTIONS_CACHE];
-    }
-
-    updateSearchPool();
-    renderToolsDock(toolsBookmarks);
-
-    if (homepageBookmarks.length > 0 || allBookmarks.length > 0) {
-        updateActiveView();
-    } else {
-        bookmarkContainer.innerHTML = '<div class="spinner"></div>';
-    }
-
-    // 2. Background Revalidation
-    try {
-        const [fetchedCols, fetchedAll, fetchedHome, fetchedTools] = await Promise.all([
-            fetchCollections(token),
-            fetchAllLibraryBookmarks(token),
-            fetchHomepageTaggedBookmarks(token, homepageTags),
-            fetchToolsTaggedBookmarks(token)
-        ]);
-
-        collections = fetchedCols;
-
-        const bookmarkMap = new Map();
-        fetchedAll.forEach(item => bookmarkMap.set(item._id, item));
-        fetchedHome.forEach(item => bookmarkMap.set(item._id, item));
-        fetchedTools.forEach(item => bookmarkMap.set(item._id, item));
-        allBookmarks = Array.from(bookmarkMap.values());
-
-        homepageBookmarks = allBookmarks.filter(isHomepageBookmark);
-        toolsBookmarks = allBookmarks.filter(isToolsBookmark);
-        fetchedTools.forEach(item => {
-            if (!toolsBookmarks.some(b => b._id === item._id)) {
-                toolsBookmarks.push(item);
-            }
-        });
-
-        updateSearchPool();
-
-        await setStoredData({
-            [STORAGE_KEYS.HOMEPAGE_CACHE]: homepageBookmarks,
-            [STORAGE_KEYS.ALL_CACHE]: allBookmarks,
-            [STORAGE_KEYS.TOOLS_CACHE]: toolsBookmarks,
-            [STORAGE_KEYS.COLLECTIONS_CACHE]: collections,
-            [STORAGE_KEYS.CACHE_TIME]: Date.now()
-        });
-
-        renderToolsDock(toolsBookmarks);
-
-        if (!searchInput.value) {
-            updateActiveView();
-        }
-    } catch (err) {
-        if (homepageBookmarks.length === 0 && allBookmarks.length === 0) {
-            bookmarkContainer.innerHTML = `
-                <div class="empty-state">
-                    <h3>Connection Error</h3>
-                    <p>${escapeHtml(err.message)}</p>
-                    <button class="btn-primary" id="retryBtn">Open Settings</button>
-                </div>
-            `;
-            document.getElementById('retryBtn')?.addEventListener('click', () => openModal('connectionsTab'));
-        }
-    }
+    await initBookmarks();
 }
 
 init();

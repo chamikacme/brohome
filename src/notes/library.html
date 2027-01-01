@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Notes library | BroHome</title>
+    <link rel="stylesheet" href="../shared/style.css">
+    <link rel="stylesheet" href="../shared/library.css">
+</head>
+<body class="bookmark-manager notes-library">
+    <div class="library-shell">
+        <aside class="library-sidebar">
+            <a class="library-home" href="../dashboard/index.html">
+                <img src="../../assets/icons/icon-32.png" alt="" width="28" height="28">
+                BroHome
+            </a>
+            <a class="library-switch" href="../bookmarks/manager.html">Bookmark library</a>
+            <nav aria-labelledby="noteViewsTitle">
+                <h2 id="noteViewsTitle">Notes</h2>
+                <div id="collectionNavigation">
+                    <button type="button" id="showAll" aria-pressed="true"><span>All notes</span><span id="allCount"></span></button>
+                    <button type="button" id="showPinned" aria-pressed="false"><span>Pinned</span><span id="pinnedCount"></span></button>
+                </div>
+            </nav>
+        </aside>
+        <main class="library-main">
+            <header class="library-header">
+                <div>
+                    <h1 id="libraryTitle">Notes</h1>
+                    <p id="summary"></p>
+                </div>
+                <div class="library-header-actions">
+                    <button id="sync" class="btn-secondary" type="button" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg>
+                        Sync
+                    </button>
+                    <a id="newNote" class="btn-primary" href="note-editor.html?from=library" hidden>New note</a>
+                </div>
+            </header>
+            <div class="library-search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+                <input id="search" class="form-input" type="search" aria-label="Search notes" placeholder="Search note titles and previews">
+            </div>
+            <p id="status" role="status" aria-live="polite"></p>
+            <section class="bookmark-collection" aria-label="Notes list">
+                <ul id="notesList" hidden></ul>
+                <p id="emptyState" class="library-empty" hidden></p>
+            </section>
+        </main>
+    </div>
+    <script src="../tasks/google-tasks.js"></script>
+    <script src="../shared/google-drive.js"></script>
+    <script src="google-drive-notes.js"></script>
+    <script src="library.js"></script>
+</body>
+</html>

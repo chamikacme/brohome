@@ -14,23 +14,24 @@
     <p>This policy covers the BroHome browser extension and this website.</p>
 
     <h2>Google Tasks and Drive</h2>
-    <p>If you connect Google, BroHome uses Google Tasks access to view task lists and create, edit, complete, or delete tasks you manage through the dashboard. It uses per-file Google Drive access to create, load, update, and trash BroHome's Markdown note files. Drive file metadata includes note titles, modification times, and short text previews.</p>
+    <p>If you connect Google, BroHome uses Google Tasks access to view task lists and create, edit, complete, or delete tasks you manage through the dashboard. It uses per-file Google Drive access to create, load, update, and trash BroHome's Markdown note files. Drive file metadata includes note titles, modification times, and short text previews. BroHome stores the note files and bookmark library together in the BroHome Data folder. It uses the same Drive access to write and read a JSON bookmark library containing saved or imported URLs, titles, tags, collections, descriptions, other bookmark metadata, and the shared order of your dock items.</p>
     <p>BroHome sends these requests directly from your browser to Google. It stores Google access and refresh tokens, task data, note metadata, and copies of opened notes in extension storage in your browser profile. This lets BroHome refresh the connection and display saved data while syncing. The extension has no BroHome-operated backend. It uses Google data to provide these features and does not sell it or use it for advertising.</p>
     <p>During same-browser sign-in, BroHome checks the Google approval tab for the return address that matches the current sign-in attempt. The result is held temporarily in extension session storage until the dashboard completes the connection.</p>
     <p>BroHome's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
 
     <h2>Bookmarks and browser settings</h2>
-    <p>If you connect Raindrop.io, BroHome sends your token to Raindrop.io to retrieve your bookmarks, tags, and collections. The token and cached bookmark data are stored in your browser profile. BroHome also saves your dashboard preferences, custom wallpaper, and other local settings there.</p>
-    <p>Bookmark images can load from external hosts. To display website icons, BroHome may request icons from bookmarked sites, Google, or DuckDuckGo, which can receive the requested hostname and ordinary request information. If you choose to search the web from BroHome, the search query is sent to Google Search.</p>
+    <p>If you choose the one-time Raindrop import, BroHome sends the test token to Raindrop.io to retrieve your bookmark library. It can reuse the token already stored by an older version and clears that token and the legacy cache from the importing profile after a successful import. BroHome caches the Google Drive bookmark library in your browser profile. BroHome also saves your dashboard preferences, custom wallpaper, and other local settings there.</p>
+    <p>When you open the toolbar popup on a website, the extension reads the active tab’s title and address to fill in the bookmark form. It saves the details you submit to Google Drive.</p>
+    <p>Site icons can load from external hosts. To display website icons, BroHome may request icons from bookmarked sites, Google, or DuckDuckGo, which can receive the requested hostname and ordinary request information. If you choose to search the web from BroHome, the search query is sent to Google Search.</p>
 
     <h2>Daily wallpaper</h2>
     <p>If you enable Wikimedia daily wallpaper, BroHome requests the Picture of the Day and its attribution directly from Wikimedia. Wikimedia receives ordinary web request information, such as your IP address. BroHome stores the downloaded image and attribution in your browser profile so new tabs can display it locally.</p>
 
     <h2>Disconnect and remove data</h2>
-    <p>Use BroHome Settings to disconnect Google or Raindrop.io and clear the associated connection data. To revoke Google's authorization, remove BroHome from your <a href="https://myaccount.google.com/connections">Google Account connections</a>. Tasks and notes saved in your Google account remain there until you delete them through the relevant service or BroHome. Removing the extension clears its local storage from that browser profile.</p>
+    <p>Use BroHome Settings to disconnect Google and clear the associated connection data. To revoke Google's authorization, remove BroHome from your <a href="https://myaccount.google.com/connections">Google Account connections</a>. Tasks, notes, and bookmarks saved in your Google account remain there until you delete them through the relevant service or BroHome. Removing the extension clears its local storage from that browser profile.</p>
 
     <h2>This website</h2>
-    <p>These pages contain no analytics scripts, forms, or advertising. GitHub hosts the website and may process ordinary web request information according to its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>.</p>
+    <p>These pages contain no analytics scripts, forms, or advertising. The site and extension load their bundled fonts locally. GitHub hosts the website and may process ordinary web request information according to its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>.</p>
 
     <h2>Contact</h2>
     <p>For privacy questions, contact the developer through the support email shown in BroHome's Google consent screen.</p>

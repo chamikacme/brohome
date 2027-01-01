@@ -1,5 +1,11 @@
 (() => {
-    let id = new URLSearchParams(location.search).get('id') || '';
+    const params = new URLSearchParams(location.search);
+    let id = params.get('id') || '';
+    if (params.get('from') === 'library') {
+        const back = document.getElementById('noteBack');
+        back.href = 'library.html';
+        back.querySelector('span').textContent = 'Notes library';
+    }
     let connectionId;
     let savedTitle = '';
     let savedContent = '';

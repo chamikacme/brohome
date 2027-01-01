@@ -1,96 +1,120 @@
+@import url("../../docs/fonts/google-sans.css");
+
 :root {
     --control-size: 40px;
-    --control-radius: 9px;
+    --control-radius: 7px;
+    --surface-radius: 12px;
     --control-padding: 12px;
-    --font-interface: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-    --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+    --card-padding: 14px;
+    --card-gap: 12px;
+    --header-action-size: 36px;
+    --row-action-size: 32px;
+    --font-interface: 'Google Sans', 'Segoe UI', system-ui, sans-serif;
+    --font-display: var(--font-interface);
     --type-badge: .75rem;
     --type-caption: .8125rem;
     --type-label: .875rem;
     --type-body: .9375rem;
     --type-subheading: 1.0625rem;
-    --type-section: 1.1875rem;
-    --type-dialog: 1.375rem;
+    --type-card-heading: 1.125rem;
+    --type-section: 1.3125rem;
+    --type-dialog: 1.5rem;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-item: 550;
+    --weight-heading: 600;
     --control-font-size: var(--type-label);
 }
 
 :root,
 [data-theme="dark"] {
     color-scheme: dark;
-    --field-bg: rgba(148, 174, 214, .08);
+    --page: #15191d;
+    --panel: #1c2227;
+    --line: #34404a;
+    --ink: #edf2f4;
+    --muted: #a9b8c1;
+    --selection: #253e3f;
+    --field-bg: var(--selection);
     --danger-text: #ffacb4;
-    --bg-card: rgba(22, 27, 36, 0.88);
-    --bg-card-hover: rgba(35, 43, 56, 0.95);
-    --border-color: rgba(192, 207, 232, 0.18);
-    --border-hover: rgba(255, 255, 255, 0.28);
+    --bg-card: var(--panel);
+    --bg-card-hover: #232e34;
+    --border-color: var(--line);
+    --border-hover: #52626c;
     --text-primary: #ffffff;
     --text-secondary: rgba(255, 255, 255, 0.65);
-    --card-text: #ffffff;
-    --card-text-dim: rgba(255, 255, 255, 0.65);
-    --input-bg: rgba(19, 24, 33, 0.88);
-    --input-bg-focus: rgba(23, 29, 39, 0.98);
-    --input-color: #ffffff;
-    --input-placeholder: rgba(255, 255, 255, 0.65);
-    --controls-bg: rgba(18, 22, 34, 0.75);
-    --modal-bg: #141926;
-    --modal-text: #ffffff;
-    --modal-desc: rgba(255, 255, 255, 0.65);
-    --accent: #a8c4ee;
-    --on-accent: #13243c;
-    --task-accent: #a8c4ee;
-    --accent-glow: rgba(144, 182, 236, 0.16);
-    --btn-bg: rgba(255, 255, 255, 0.08);
-    --btn-bg-hover: rgba(255, 255, 255, 0.16);
-    --badge-bg: rgba(255, 255, 255, 0.12);
-    --icon-bg: rgba(255, 255, 255, 0.08);
-    --dock-bg: rgba(18, 22, 34, 0.65);
-    --dock-border: rgba(255, 255, 255, 0.15);
+    --card-text: var(--ink);
+    --card-text-dim: var(--muted);
+    --input-bg: var(--page);
+    --input-bg-focus: var(--page);
+    --input-color: var(--ink);
+    --input-placeholder: var(--muted);
+    --controls-bg: var(--panel);
+    --modal-bg: var(--panel);
+    --modal-text: var(--ink);
+    --modal-desc: var(--muted);
+    --accent: #a8e0d3;
+    --on-accent: #11302c;
+    --task-accent: var(--accent);
+    --accent-glow: var(--selection);
+    --btn-bg: #252e34;
+    --btn-bg-hover: var(--selection);
+    --badge-bg: var(--selection);
+    --icon-bg: var(--selection);
+    --dock-bg: var(--panel);
+    --dock-border: var(--line);
     --dock-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.25);
-    --dock-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    --dock-item-bg: rgba(255, 255, 255, 0.08);
-    --dock-item-hover: rgba(255, 255, 255, 0.16);
-    --dock-item-border: rgba(255, 255, 255, 0.12);
-    --dock-tooltip-bg: rgba(14, 18, 28, 0.9);
-    --dock-tooltip-text: #ffffff;
+    --dock-highlight: none;
+    --dock-item-bg: var(--page);
+    --dock-item-hover: var(--selection);
+    --dock-item-border: var(--line);
+    --dock-tooltip-bg: var(--panel);
+    --dock-tooltip-text: var(--ink);
 }
 
 [data-theme="light"] {
     color-scheme: light;
-    --field-bg: rgba(44, 70, 105, .07);
+    --page: #f7f7f2;
+    --panel: #fffefa;
+    --line: #d9ded8;
+    --ink: #24312e;
+    --muted: #536461;
+    --selection: #e2efea;
+    --field-bg: var(--selection);
     --danger-text: #a52238;
-    --bg-card: rgba(241, 245, 251, 0.93);
-    --bg-card-hover: rgba(255, 255, 255, 0.85);
-    --border-color: rgba(255, 255, 255, 0.45);
-    --border-hover: rgba(255, 255, 255, 0.85);
+    --bg-card: var(--panel);
+    --bg-card-hover: #f1f5ef;
+    --border-color: var(--line);
+    --border-hover: #9aaea5;
     --text-primary: #ffffff;
     --text-secondary: rgba(255, 255, 255, 0.85);
-    --card-text: #0f172a;
-    --card-text-dim: #475569;
-    --input-bg: rgba(255, 255, 255, 0.7);
-    --input-bg-focus: rgba(255, 255, 255, 0.95);
-    --input-color: #0f172a;
-    --input-placeholder: #64748b;
-    --controls-bg: rgba(255, 255, 255, 0.75);
-    --modal-bg: #ffffff;
-    --modal-text: #0f172a;
-    --modal-desc: #475569;
-    --accent: #315785;
-    --on-accent: #ffffff;
-    --task-accent: #315785;
-    --accent-glow: rgba(49, 87, 133, 0.12);
-    --btn-bg: rgba(255, 255, 255, 0.4);
-    --btn-bg-hover: rgba(255, 255, 255, 0.7);
-    --badge-bg: rgba(15, 23, 42, 0.1);
-    --icon-bg: rgba(15, 23, 42, 0.06);
-    --dock-bg: rgba(255, 255, 255, 0.68);
-    --dock-border: rgba(255, 255, 255, 0.6);
-    --dock-shadow: 0 16px 36px rgba(0, 0, 0, 0.15), 0 4px 12px rgba(0, 0, 0, 0.08);
-    --dock-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --dock-item-bg: rgba(255, 255, 255, 0.7);
-    --dock-item-hover: rgba(255, 255, 255, 0.95);
-    --dock-item-border: rgba(0, 0, 0, 0.08);
-    --dock-tooltip-bg: rgba(255, 255, 255, 0.95);
-    --dock-tooltip-text: #0f172a;
+    --card-text: var(--ink);
+    --card-text-dim: var(--muted);
+    --input-bg: var(--page);
+    --input-bg-focus: var(--page);
+    --input-color: var(--ink);
+    --input-placeholder: var(--muted);
+    --controls-bg: var(--panel);
+    --modal-bg: var(--panel);
+    --modal-text: var(--ink);
+    --modal-desc: var(--muted);
+    --accent: #23645a;
+    --on-accent: #fffefa;
+    --task-accent: var(--accent);
+    --accent-glow: var(--selection);
+    --btn-bg: #f1f4ee;
+    --btn-bg-hover: var(--selection);
+    --badge-bg: var(--selection);
+    --icon-bg: var(--selection);
+    --dock-bg: var(--panel);
+    --dock-border: var(--line);
+    --dock-shadow: 0 8px 28px rgb(24 39 35 / 20%);
+    --dock-highlight: none;
+    --dock-item-bg: var(--page);
+    --dock-item-hover: var(--selection);
+    --dock-item-border: var(--line);
+    --dock-tooltip-bg: var(--panel);
+    --dock-tooltip-text: var(--ink);
 }
 
 * {
@@ -151,9 +175,9 @@ body {
 
 .clock {
     font-size: clamp(2.625rem, 5vw, 3.625rem);
-    font-weight: 600;
+    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.025em;
     line-height: 1.07;
     text-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
     display: inline-flex;
@@ -164,7 +188,7 @@ body {
 
 .clock-period {
     font-size: var(--type-label);
-    font-weight: 650;
+    font-weight: var(--weight-heading);
     letter-spacing: 0.045em;
     font-family: var(--font-interface);
     line-height: 1;
@@ -193,11 +217,9 @@ body {
     padding: 0 48px 0 44px;
     font: inherit;
     font-size: var(--type-body);
-    border-radius: 999px;
+    border-radius: var(--surface-radius);
     border: 1px solid var(--border-color);
     background: var(--input-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     color: var(--input-color);
     outline: none;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
@@ -221,7 +243,7 @@ body {
     transform: translateY(-50%);
     width: 18px;
     height: 18px;
-    color: var(--text-secondary);
+    color: var(--muted);
     pointer-events: none;
 }
 
@@ -259,7 +281,7 @@ body {
 
 .section-title {
     font-size: var(--type-section);
-    font-weight: 650;
+    font-weight: var(--weight-heading);
     color: var(--text-primary);
     line-height: 1.25;
     letter-spacing: -0.02em;
@@ -276,10 +298,10 @@ body {
     border: 1px solid var(--border-color);
     border-radius: var(--control-radius);
     background: var(--btn-bg);
-    color: var(--control-text, var(--text-primary));
+    color: var(--control-text, var(--ink));
     font: inherit;
     font-size: var(--control-font-size);
-    font-weight: 600;
+    font-weight: var(--weight-item);
     line-height: 1.25;
     text-align: center;
     cursor: pointer;
@@ -291,7 +313,7 @@ body {
     border-color: var(--border-hover);
 }
 
-:is(button, .form-input, .search-input, .dock-item, summary):focus-visible {
+:is(button, a.action-btn, .form-input, .search-input, .dock-item, summary):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
@@ -427,13 +449,13 @@ body {
     align-items: center;
     gap: 10px;
     padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--line);
 }
 
 .collection-group-title {
     font-size: var(--type-subheading);
-    font-weight: 650;
-    color: var(--text-primary);
+    font-weight: var(--weight-heading);
+    color: var(--ink);
     letter-spacing: -0.01em;
     line-height: 1.3;
 }
@@ -442,7 +464,7 @@ body {
     font-size: var(--type-caption);
     font-weight: 600;
     background: var(--badge-bg);
-    color: var(--text-secondary);
+    color: var(--accent);
     padding: 2px 8px;
     border-radius: 999px;
     font-variant-numeric: tabular-nums;
@@ -452,13 +474,12 @@ body {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 12px;
-    min-height: 114px;
-    padding: 14px;
+    gap: 8px;
+    min-height: 100px;
+    padding: 12px;
     border: 1px solid var(--border-color);
-    border-radius: 12px;
-    background: var(--bg-card);
-    backdrop-filter: blur(12px);
+    border-radius: var(--surface-radius);
+    background: var(--panel);
     color: var(--card-text);
     text-decoration: none;
     transition: background 120ms ease, border-color 120ms ease;
@@ -479,18 +500,19 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
 }
 
 .bookmark-icon {
     position: relative;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     border-radius: 8px;
     background: var(--accent-glow);
     color: var(--accent);
-    font-weight: 650;
+    font-weight: var(--weight-heading);
 }
 
 .bookmark-favicon {
@@ -517,13 +539,13 @@ body {
 
 .bookmark-title {
     font-size: var(--type-body);
-    font-weight: 600;
-    line-height: 1.35;
+    font-weight: var(--weight-item);
+    line-height: 1.4;
     overflow-wrap: anywhere;
 }
 
 .bookmark-domain {
-    margin-top: 3px;
+    margin-top: 2px;
     font-size: var(--type-caption);
     line-height: 1.35;
     white-space: nowrap;
@@ -554,7 +576,7 @@ body {
 }
 
 .empty-state p {
-    color: var(--text-secondary);
+    color: var(--muted);
     max-width: 440px;
     font-size: var(--type-body);
     line-height: 1.5;
@@ -628,6 +650,47 @@ body {
 
 .dock-item:active {
     transform: scale(0.95);
+}
+
+.dock-item[draggable="true"] {
+    cursor: grab;
+}
+
+.dock-item.dock-drag-source {
+    opacity: 0.45;
+    cursor: grabbing;
+}
+
+.dock-item:is(.dock-drop-before, .dock-drop-after)::after {
+    content: "";
+    position: absolute;
+    inset-block: 2px;
+    inline-size: 3px;
+    border-radius: 3px;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+.dock-item.dock-drop-before::after {
+    inset-inline-start: -5px;
+}
+
+.dock-item.dock-drop-after::after {
+    inset-inline-end: -5px;
+}
+
+html:is([data-dock-position="left"], [data-dock-position="right"]) .dock-item:is(.dock-drop-before, .dock-drop-after)::after {
+    inset: auto 2px;
+    inline-size: auto;
+    block-size: 3px;
+}
+
+html:is([data-dock-position="left"], [data-dock-position="right"]) .dock-item.dock-drop-before::after {
+    inset-block-start: -5px;
+}
+
+html:is([data-dock-position="left"], [data-dock-position="right"]) .dock-item.dock-drop-after::after {
+    inset-block-end: -5px;
 }
 
 .dock-icon {
@@ -882,9 +945,9 @@ html[data-dock-position="right"] .container {
     background: var(--modal-bg);
     color: var(--modal-text);
     border: 1px solid var(--border-color);
-    border-radius: 18px;
+    border-radius: var(--surface-radius);
     width: 100%;
-    max-width: 540px;
+    max-width: 600px;
     max-height: calc(100vh - 40px);
     display: flex;
     flex-direction: column;
@@ -897,20 +960,21 @@ html[data-dock-position="right"] .container {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 16px 26px 10px;
+    padding: 14px 22px 10px;
     flex-shrink: 0;
 }
 
 .modal-title {
+    font-family: var(--font-display);
     font-size: var(--type-dialog);
-    font-weight: 650;
+    font-weight: var(--weight-heading);
     color: var(--modal-text);
     line-height: 1.2;
     letter-spacing: -0.02em;
 }
 
 .modal-body {
-    padding: 20px 26px;
+    padding: 16px 22px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -928,6 +992,47 @@ html[data-dock-position="right"] .container {
 .settings-section:last-child {
     padding-bottom: 0;
     border-bottom: none;
+}
+
+.dock-order summary {
+    cursor: pointer;
+}
+
+.dock-order ol {
+    display: grid;
+    gap: 4px;
+    padding: 0;
+    margin: 8px 0 0;
+    list-style: none;
+}
+
+.dock-order li,
+.dock-order-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dock-order li {
+    justify-content: space-between;
+}
+
+.dock-order li > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#dockOrderStatus,
+#dockDragStatus {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.dock-order-up .action-icon {
+    transform: rotate(180deg);
 }
 
 .preference-choices {
@@ -959,7 +1064,7 @@ html[data-dock-position="right"] .container {
     border-radius: 6px;
     color: var(--modal-desc);
     font-size: var(--control-font-size);
-    font-weight: 600;
+    font-weight: var(--weight-item);
     line-height: 1.2;
     text-align: center;
     cursor: pointer;
@@ -1336,12 +1441,59 @@ select.form-input {
     display: grid;
     width: 100%;
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    gap: 16px;
     align-items: start;
 }
 
 .dashboard-bookmarks {
+    display: grid;
+    gap: var(--card-gap);
     min-width: 0;
+}
+
+.dashboard-bookmarks .bookmark-toolbar,
+.dashboard-bookmarks .empty-state,
+.dashboard-bookmarks .bookmark-sync-status:not([hidden]) {
+    padding: var(--card-padding);
+    border: 1px solid var(--line);
+    border-radius: var(--surface-radius);
+    background: var(--panel);
+    color: var(--ink);
+}
+
+.dashboard-bookmarks .section-title {
+    color: var(--ink);
+    font: var(--weight-heading) var(--type-section)/1.2 var(--font-display);
+}
+
+.dashboard-bookmarks .bookmark-toolbar {
+    gap: 8px;
+    flex-wrap: nowrap;
+    margin-bottom: 0;
+    padding-block: 8px;
+}
+
+.bookmark-toolbar .section-actions {
+    flex: none;
+    gap: 4px;
+    margin-inline-start: auto;
+}
+
+:is(.bookmark-toolbar, .google-tasks-header) .control-icon {
+    --control-size: var(--header-action-size);
+}
+
+.dashboard-bookmarks .bookmark-sync-status:not([hidden]) {
+    padding-block: 8px;
+}
+
+.dashboard-bookmarks .collection-group-header {
+    width: fit-content;
+    max-width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--panel);
 }
 
 .bookmark-heading {
@@ -1389,11 +1541,10 @@ select.form-input {
 }
 
 .google-tasks-panel {
-    padding: 16px;
+    padding: var(--card-padding);
     border: 1px solid var(--border-color);
     border-radius: 12px;
     background: var(--bg-card);
-    backdrop-filter: blur(12px);
     color: var(--card-text);
 }
 
@@ -1408,12 +1559,15 @@ select.form-input {
 
 .google-tasks-header {
     flex-wrap: wrap;
-    margin-bottom: 8px;
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 10px;
 }
 
 .google-tasks-heading {
-    font-size: var(--type-subheading);
-    font-weight: 650;
+    font-family: var(--font-display);
+    font-size: var(--type-card-heading);
+    font-weight: var(--weight-heading);
     line-height: 1.25;
     letter-spacing: -0.01em;
 }
@@ -1430,7 +1584,8 @@ select.form-input {
     padding: 2px 6px;
     border-radius: 999px;
     background: var(--badge-bg);
-    font-size: .73rem;
+    font-size: var(--type-badge);
+    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
 }
 
@@ -1500,7 +1655,7 @@ select.form-input {
 
 .google-tasks-rows {
     margin: 8px 0 0;
-    padding: 4px 0 0;
+    padding: 0;
     border-top: 1px solid var(--border-color);
     list-style: none;
     max-height: 19rem;
@@ -1509,10 +1664,9 @@ select.form-input {
 
 .google-tasks-rows li,
 .notes-rows li {
-    --row-action-size: 36px;
     display: grid;
     align-items: center;
-    column-gap: 6px;
+    column-gap: 4px;
     padding-block: 4px;
 }
 
@@ -1537,7 +1691,7 @@ select.form-input {
 .google-tasks-rows label {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -1548,9 +1702,9 @@ select.form-input {
     display: grid;
     flex: none;
     place-content: center;
-    inline-size: 20px;
-    block-size: 20px;
-    margin: 1px 0 0;
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 1.5px 0 0;
     border: 1.5px solid color-mix(in srgb, var(--task-accent) 38%, transparent);
     border-radius: 6px;
     background: var(--field-bg);
@@ -1620,7 +1774,7 @@ select.form-input {
     min-width: 0;
     display: block;
     font-size: var(--type-body);
-    font-weight: 500;
+    font-weight: var(--weight-item);
     line-height: 1.4;
 }
 
@@ -1639,7 +1793,7 @@ select.form-input {
 
 .google-tasks-rows .google-tasks-urgent {
     color: var(--accent);
-    font-weight: 650;
+    font-weight: var(--weight-heading);
 }
 
 .deletion-notices {
@@ -1674,14 +1828,15 @@ select.form-input {
 
 .dashboard-card-heading {
     display: flex;
-    flex: 1 1 88px;
+    flex: 1 1 90px;
     align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
 }
 
 .dashboard-card-heading > .google-tasks-icon {
     flex: none;
+    margin-block-start: 1px;
 }
 
 .dashboard-card-heading-copy {
@@ -1691,14 +1846,16 @@ select.form-input {
 .dashboard-card-title {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
 }
 
 .dashboard-sync-status {
+    margin-block-start: 1px;
     overflow: hidden;
     color: var(--card-text-dim);
     font-size: var(--type-badge);
-    line-height: 1.25;
+    font-weight: var(--weight-regular);
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -1756,13 +1913,13 @@ select.form-input {
 
 [data-bookmark-density="comfortable"] .grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr));
-    gap: 18px;
+    gap: 16px;
 }
 
 [data-bookmark-density="comfortable"] .bookmark-card {
-    min-height: 138px;
-    gap: 16px;
-    padding: 18px;
+    min-height: 120px;
+    gap: 12px;
+    padding: 16px;
 }
 
 .google-tasks-body[hidden] {
@@ -1794,30 +1951,34 @@ select.form-input {
 .settings-tabs {
     display: flex;
     gap: 4px;
-    padding: 0 26px;
+    padding: 6px 22px;
+    overflow-x: auto;
     border-bottom: 1px solid var(--border-color);
     flex-shrink: 0;
 }
 
 .settings-tabs button {
     min-height: var(--control-size);
-    padding-inline: 8px;
-    border: 0;
-    border-bottom: 2px solid transparent;
+    padding-inline: 10px;
+    border: 1px solid transparent;
+    border-radius: var(--control-radius);
+    white-space: nowrap;
     background: transparent;
     color: var(--modal-desc);
     font: inherit;
     font-size: var(--control-font-size);
-    font-weight: 600;
+    font-weight: var(--weight-item);
     cursor: pointer;
 }
 
 .settings-tabs button:hover {
+    background: var(--selection);
     color: var(--modal-text);
 }
 
 .settings-tabs button[aria-selected="true"] {
-    border-bottom-color: var(--accent);
+    border-color: var(--border-color);
+    background: var(--selection);
     color: var(--accent);
 }
 
@@ -1835,7 +1996,7 @@ select.form-input {
 
 .connection-row h3 {
     font-size: var(--type-body);
-    font-weight: 650;
+    font-weight: var(--weight-heading);
     line-height: 1.35;
 }
 

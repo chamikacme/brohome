@@ -1,11 +1,8 @@
 // Drive operations share the Google connection lock with Tasks and Settings.
 const googleDriveNotes = (() => {
     const { settings, cache, bodies, sync: syncKey } = googleTasks.notesKeys;
-    const base = 'https://www.googleapis.com';
     const files = '/drive/v3/files';
     const uploads = '/upload/drive/v3/files';
-    const folderName = 'BroHome Notes';
-    const folderMime = 'application/vnd.google-apps.folder';
     const noteMime = 'text/markdown';
     const fields = 'id,name,description,modifiedTime';
     const filePath = (id) => files + '/' + encodeURIComponent(id);
@@ -16,78 +13,43 @@ const googleDriveNotes = (() => {
         body: JSON.stringify(data)
     });
 
-    async function request(path, options, connectionId) {
-        const response = await googleTasks.authorizedRequest((token) => fetch(base + path, {
-            ...options,
-            headers: { ...options?.headers, Authorization: 'Bearer ' + token },
-            signal: AbortSignal.timeout(20000)
-        }), { drive: true, connectionId });
-        if (response.ok) return response;
-
-        const { error } = await response.json().catch(() => ({}));
-        const reasons = (error?.errors || []).map(({ reason }) => reason);
-        const missingScope = reasons.includes('insufficientPermissions') ||
-            error?.details?.some(({ reason }) => reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT');
-        if (response.status === 403 && missingScope) {
-            await googleTasks.markDriveScopeMissing();
-            throw new Error('Authorize Google Drive for Notes in BroHome Settings.');
-        }
-        const failure = new Error(error?.message || 'Google Drive request failed (HTTP ' + response.status + ').');
-        failure.status = response.status;
-        throw failure;
-    }
-
     async function readJson(path, options, connectionId) {
-        return (await request(path, options, connectionId)).json();
+        return (await googleDriveRequest(path, options, connectionId)).json();
     }
 
-    async function list(params) {
-        const results = [];
-        const search = new URLSearchParams({ ...params, pageSize: 100 });
-        do {
-            const page = await readJson(files + '?' + search);
-            results.push(...(page.files || []));
-            if (!page.nextPageToken) return results;
-            search.set('pageToken', page.nextPageToken);
-        } while (true);
-    }
-
-    async function folderExists(id) {
-        try {
-            const info = await readJson(query(filePath(id), { fields: 'id,trashed' }));
-            return !info.trashed;
-        } catch (error) {
-            if (error.status === 404) return false;
-            throw error;
-        }
-    }
-
-    async function folder() {
-        const matches = await list({
-            q: "name='" + folderName + "' and mimeType='" + folderMime + "' and trashed=false",
-            fields: 'nextPageToken,files(id,name)'
-        });
-        const result = matches[0] || await readJson(query(files, { fields: 'id' }),
-            json('POST', { name: folderName, mimeType: folderMime }));
-        await chrome.storage.local.set({ [settings]: { folderId: result.id } });
-        return result.id;
-    }
-
-    function listNotes(parent) {
-        return list({
+    function listNotes(parent, noteFields = fields) {
+        return broHomeDrive.list({
             q: "'" + parent + "' in parents and trashed=false and mimeType='" + noteMime + "'",
             orderBy: 'modifiedTime desc',
-            fields: 'nextPageToken,files(' + fields + ')'
+            fields: 'nextPageToken,files(' + noteFields + ')'
         });
+    }
+
+    async function noteFolder(destination) {
+        const { [settings]: stored } = await chrome.storage.local.get(settings);
+        if (stored?.dataFolderId === destination.id) return destination.id;
+
+        const sources = new Set([...destination.previousFolders, stored?.folderId]);
+        sources.delete(undefined);
+        sources.delete(destination.id);
+        for (const source of sources) {
+            const notes = await listNotes(source, 'id,parents');
+            for (const { id, parents } of notes) {
+                await broHomeDrive.move(id, parents, destination.id);
+            }
+        }
+        await chrome.storage.local.set({ [settings]: { dataFolderId: destination.id } });
+        return destination.id;
     }
 
     async function sync() {
-        const stored = await chrome.storage.local.get([settings, bodies]);
-        const parent = stored[settings]?.folderId;
-        let notes = await listNotes(parent || await folder());
-        // Drive can return an empty list when the saved parent no longer exists.
-        if (parent && !notes.length && !await folderExists(parent)) {
-            notes = await listNotes(await folder());
+        const stored = await chrome.storage.local.get(bodies);
+        const destination = await broHomeDrive.folder();
+        let parent = await noteFolder(destination);
+        let notes = await listNotes(parent);
+        if (!notes.length) {
+            parent = await noteFolder(await broHomeDrive.folder({ verify: true }));
+            if (parent !== destination.id) notes = await listNotes(parent);
         }
         const knownIds = new Set(notes.map(({ id }) => id));
         const previousBodies = stored[bodies] || [];
@@ -136,7 +98,7 @@ const googleDriveNotes = (() => {
             const cached = await getCached(id, connectionId);
             const content = cached?.modifiedTime && cached.modifiedTime === note.modifiedTime
                 ? cached.content
-                : await (await request(query(path, { alt: 'media' }), null, connectionId)).text();
+                : await (await googleDriveRequest(query(path, { alt: 'media' }), null, connectionId)).text();
             await updateCache(id, note, content, false);
             return { ...note, content };
         } catch (error) {
@@ -189,9 +151,7 @@ const googleDriveNotes = (() => {
             if (!googleTasks.hasDriveScope(auth) || auth.connectionId !== connectionId) {
                 throw new Error('Connect Google Drive in Settings, then reopen the editor from BroHome.');
             }
-            const { [settings]: stored } = await chrome.storage.local.get(settings);
-            const parent = stored?.folderId;
-            metadata.parents = [parent && await folderExists(parent) ? parent : await folder()];
+            metadata.parents = [await noteFolder(await broHomeDrive.folder({ verify: true }))];
             metadata.mimeType = noteMime;
         }
 
@@ -214,7 +174,7 @@ const googleDriveNotes = (() => {
 
     async function trash(id, connectionId) {
         try {
-            await request(filePath(id), json('PATCH', { trashed: true }), connectionId);
+            await googleDriveRequest(filePath(id), json('PATCH', { trashed: true }), connectionId);
         } catch (error) {
             if (error.status !== 404) throw error;
         }

@@ -15,6 +15,8 @@ const googleTasks = (() => {
     const defaultList = '@default';
     const driveScope = 'https://www.googleapis.com/auth/drive.file';
     const scope = 'https://www.googleapis.com/auth/tasks ' + driveScope;
+    const driveFolderKey = 'google_drive_brohome_folder';
+    const bookmarkKeys = { cache: 'google_drive_bookmarks_cache' };
     const notesKeys = {
         settings: 'google_drive_notes_settings',
         cache: 'google_drive_notes_cache',
@@ -170,7 +172,7 @@ const googleTasks = (() => {
         if (!auth.refreshToken) throw new Error('Google returned no refresh token. Generate a new URL and grant access again.');
 
         const data = { [keys.auth]: auth, [keys.sync]: null, [notesKeys.cache]: null,
-            [notesKeys.settings]: null, [notesKeys.bodies]: null, [notesKeys.pins]: null, [notesKeys.sync]: null };
+            [driveFolderKey]: null, [bookmarkKeys.cache]: null, [notesKeys.settings]: null, [notesKeys.bodies]: null, [notesKeys.pins]: null, [notesKeys.sync]: null };
         if (previousAuth) {
             data[keys.cache] = null;
             data[keys.settings] = { taskListId: defaultList };
@@ -180,7 +182,7 @@ const googleTasks = (() => {
     }
 
     function disconnect() {
-        return chrome.storage.local.remove([...Object.values(keys), ...Object.values(notesKeys)]);
+        return chrome.storage.local.remove([...Object.values(keys), ...Object.values(notesKeys), ...Object.values(bookmarkKeys), driveFolderKey]);
     }
 
     async function cancelPending(state) {
@@ -204,7 +206,7 @@ const googleTasks = (() => {
         if (connectionId && auth.connectionId !== connectionId) {
             throw new Error('The Google connection changed. Reopen this note from BroHome.');
         }
-        if (drive && !hasDriveScope(auth)) throw new Error('Authorize Google Drive for Notes in BroHome Settings.');
+        if (drive && !hasDriveScope(auth)) throw new Error('Authorize Google Drive in BroHome Settings.');
         if (auth.expiresAt <= Date.now() + 30000) auth = await refresh(auth);
 
         let response = await send(auth.accessToken);
@@ -221,6 +223,7 @@ const googleTasks = (() => {
             await save({
                 [keys.auth]: { ...auth, scopes: auth.scopes.filter((item) => item !== driveScope) },
                 [notesKeys.cache]: null,
+                [bookmarkKeys.cache]: null,
                 [notesKeys.bodies]: null,
                 [notesKeys.sync]: null
             });
@@ -263,7 +266,7 @@ const googleTasks = (() => {
     }
 
     return {
-        keys, notesKeys, signIn, hasDriveScope, authorizedRequest, markDriveScopeMissing, defaultRedirect, defaultList, loadPackagedClient, withLock, read, authorizationUrl, begin, connect, disconnect, cancelPending,
+        keys, notesKeys, bookmarkKeys, driveFolderKey, signIn, hasDriveScope, authorizedRequest, markDriveScopeMissing, defaultRedirect, defaultList, loadPackagedClient, withLock, read, authorizationUrl, begin, connect, disconnect, cancelPending,
         fetchLists: () => fetchPages('/users/@me/lists', { maxResults: 100 }),
         fetchTasks: (listId) => fetchPages(taskPath(listId), { maxResults: 100, showCompleted: true, showHidden: true }),
         createTask: (listId, title, due) => request(taskPath(listId), 'POST', {
