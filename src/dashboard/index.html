@@ -394,7 +394,7 @@
                     </section>
                     <section class="settings-section">
                         <header class="connection-row">
-                            <div><h3>Google Tasks &amp; Drive</h3><p id="googleConnectionStatus" class="connection-status">Disconnected</p></div>
+                            <div><h3>Google Tasks &amp; Notes</h3><p id="googleConnectionStatus" class="connection-status">Disconnected</p></div>
                             <button type="button" id="googleTasksSetupToggle" class="btn-primary" aria-controls="googleTasksSetup" aria-expanded="false">Connect</button>
                             <button id="googleTasksDisconnect" type="button" class="btn-danger" data-google-tasks-action hidden>Disconnect</button>
                         </header>
@@ -417,21 +417,30 @@
                                 </div>
                             </div>
                             <div class="form-group">
-                                <button id="googleTasksGenerate" type="button" class="btn-secondary" data-google-tasks-action>Generate &amp; Copy Auth URL</button>
-                                <label class="form-label" for="googleTasksAuthUrl">Authorization URL</label>
-                                <div class="google-tasks-copy">
-                                    <input id="googleTasksAuthUrl" class="form-input" type="url" readonly>
-                                    <button id="googleTasksCopy" type="button" class="btn-secondary" data-google-tasks-action>Copy</button>
-                                </div>
-                                <span class="form-hint">Open this URL in the browser where your Google account is signed in. Approve access, then copy the redirected address from the address bar, even if the page fails to load.</span>
+                                <button id="googleTasksSignIn" type="button" class="btn-primary" data-google-tasks-action aria-describedby="googleTasksSignInHint">Sign in with Google</button>
+                                <span id="googleTasksSignInHint" class="form-hint">Opens Google in this browser and connects automatically after approval.</span>
                             </div>
                             <div class="form-group">
-                                <label class="form-label" for="googleTasksPasted">Paste Redirect URL or Code</label>
-                                <input id="googleTasksPasted" class="form-input" type="text" autocomplete="off" spellcheck="false">
-                                <span class="form-hint">Use the full URL when available so BroHome can verify the OAuth state.</span>
+                                <button id="googleTasksGenerate" type="button" class="btn-secondary" data-google-tasks-action aria-describedby="googleTasksOtherBrowserHint" aria-controls="googleTasksManualApproval" aria-expanded="false">Approve from another browser</button>
+                                <span id="googleTasksOtherBrowserHint" class="form-hint">Creates a link to open elsewhere and asks you to paste back the final address.</span>
                             </div>
-                            <div class="google-tasks-copy">
-                                <button id="googleTasksConnect" type="button" class="btn-primary" data-google-tasks-action>Complete Connection</button>
+                            <div id="googleTasksManualApproval" class="connection-setup" hidden>
+                                <div class="form-group">
+                                    <label class="form-label" for="googleTasksAuthUrl">Google approval link</label>
+                                    <div class="google-tasks-copy">
+                                        <input id="googleTasksAuthUrl" class="form-input" type="url" aria-describedby="googleTasksApprovalHint" readonly>
+                                        <button id="googleTasksCopy" type="button" class="btn-secondary" data-google-tasks-action>Copy link</button>
+                                    </div>
+                                    <span class="form-hint" id="googleTasksApprovalHint">Open the approval link in a browser where your Google account is already signed in. Choose that account and approve Tasks and Drive access for Notes. Copy the full address from the final page, even if it shows a connection error.</span>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="googleTasksPasted">Paste the final address here</label>
+                                    <input id="googleTasksPasted" class="form-input" type="password" autocomplete="off" spellcheck="false" aria-describedby="googleTasksCallbackHint">
+                                    <span class="form-hint" id="googleTasksCallbackHint">Return to the BroHome profile that created the link and paste the full address so BroHome can verify the approval. Keep this address private.</span>
+                                </div>
+                                <div class="google-tasks-copy">
+                                    <button id="googleTasksConnect" type="button" class="btn-primary" data-google-tasks-action>Complete Connection</button>
+                                </div>
                             </div>
                         </div>
                         <p id="googleTasksSettingsStatus" class="google-tasks-status" role="status"></p>
@@ -455,6 +464,7 @@
     <script src="../deletions/deferred-deletions.js"></script>
     <script src="../deletions/deletion-notice.js"></script>
     <script src="../tasks/google-tasks.js"></script>
+    <script src="../tasks/google-sign-in.js"></script>
     <script src="../shared/sync-status.js"></script>
     <script src="../shared/row-menu.js"></script>
     <script src="../tasks/google-tasks-ui.js"></script>

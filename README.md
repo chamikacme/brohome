@@ -79,9 +79,20 @@ and should have Google's `installed` credential format.
 
 Reload BroHome. Google Tasks uses the packaged client automatically and
 shows the manual OAuth fields only when that file is missing or invalid.
-Users can generate an authorization URL and approve access for their own
-Google accounts. Their access and refresh tokens stay in their browser
-profiles.
+Access and refresh tokens stay in the BroHome profile that completes the connection.
+
+### Connect Google Tasks and Notes
+
+Go to **Settings → Connections → Google Tasks & Notes → Connect**. Choose **Sign in with Google** to approve in the browser running BroHome. Keep the BroHome tab open while you complete approval in the Google tab. BroHome detects Google's return address, closes the approval tab, and connects Tasks and Notes.
+
+After updating an existing installation, reload BroHome from `chrome://extensions` and open a fresh new tab. The updated manifest includes navigation and local callback permissions needed for automatic sign-in. If Chrome prompts for the updated permissions, allow them before trying **Sign in with Google** again.
+
+Choose **Approve from another browser** to use an existing Google session elsewhere:
+
+1. In the profile running BroHome, open **Settings → Connections → Google Tasks & Notes → Connect** and click **Approve from another browser**.
+2. Open the copied approval link in a browser where your Google account is already signed in. Select that account and grant access to Google Tasks and Drive.
+3. Copy the full address from the final page. With the default loopback address, the browser may show a connection error. The address bar still contains the result.
+4. Paste that address into the original BroHome profile and click **Complete Connection**. Keep the final address private. The profile running BroHome only needs the address, so you can leave its Google session as it is.
 
 Desktop OAuth clients are public clients. Anyone with the extension
 package can read its client credentials. Use a Desktop app credential
@@ -102,7 +113,7 @@ With Wikimedia selected, the first new tab of each local calendar day starts at 
 
 - `src/dashboard/` contains the new-tab page, bookmark views, and dashboard preferences.
 - `src/bookmarks/` contains the Raindrop API client.
-- `src/tasks/` contains the Tasks widget, Google Tasks service, and shared Google authorization.
+- `src/tasks/` contains the Tasks widget and shared Google authorization. `google-sign-in.js` handles the dashboard side of same-browser approval, and `google-sign-in-worker.js` detects the callback in the extension background.
 - `src/notes/` contains the Notes widget, Drive Notes service, editor page, Notes styles, and rich editor source.
 - `src/deletions/` contains the Undo queue, dashboard notice, and shared background worker entry point.
 - `src/wallpapers/` contains the Wikimedia refresh module and shared cache configuration.

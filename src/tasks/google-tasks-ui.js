@@ -80,7 +80,7 @@
 
     setupToggle.addEventListener('click', () => {
         setSetupOpen(setup.hidden);
-        if (!setup.hidden) (packagedClient ? element('googleTasksGenerate') : clientId).focus();
+        if (!setup.hidden) (packagedClient ? element('googleTasksSignIn') : clientId).focus();
     });
     function render(snapshot, focus = document.activeElement) {
         BroHomeRowMenu.close();
@@ -111,7 +111,7 @@
         title.disabled = due.disabled = busy;
         renderSyncButton();
         element('googleTasksCopy').disabled = !authUrl.value || busy;
-        element('googleTasksConnect').disabled = !snapshot.pending || busy;
+        element('googleTasksConnect').disabled = !snapshot.pending || snapshot.pending.sameBrowser || busy;
         if (!snapshot.auth) {
             showMore.hidden = true;
             rows.replaceChildren();
@@ -325,11 +325,11 @@
     async function copyUrl() {
         try {
             await navigator.clipboard.writeText(authUrl.value);
-            return 'Copied. Open the URL in the browser where you are signed in.';
+            return 'Approval link copied. Open it in the browser where your Google account is signed in.';
         } catch {
             authUrl.focus();
             authUrl.select();
-            return 'Select and copy the authorization URL below.';
+            return 'Copy the approval link below and open it in the other browser.';
         }
     }
 
@@ -338,11 +338,67 @@
         redirect.value = pending?.redirectUri || auth?.redirectUri || googleTasks.defaultRedirect;
         secret.value = auth?.clientId === clientId.value ? auth?.clientSecret || '' : '';
         credentials.hidden = Boolean(packagedClient);
-        authUrl.value = pending ? googleTasks.authorizationUrl(pending) : '';
-        setSetupOpen(Boolean(pending && !googleTasks.hasDriveScope(auth)));
+        const manualPending = pending && !pending.sameBrowser;
+        authUrl.value = manualPending ? googleTasks.authorizationUrl(pending) : '';
+        setManualApprovalOpen(Boolean(manualPending));
+        setSetupOpen(Boolean(manualPending && !googleTasks.hasDriveScope(auth)));
+    }
+
+    function setManualApprovalOpen(open) {
+        element('googleTasksManualApproval').hidden = !open;
+        element('googleTasksGenerate').setAttribute('aria-expanded', String(open));
     }
 
     clientId.addEventListener('input', () => { secret.value = ''; });
+
+    async function completeConnection(callback, manualSecret) {
+        await googleTasks.connect(callback, manualSecret);
+        pasted.value = '';
+        authUrl.value = '';
+        setManualApprovalOpen(false);
+        try {
+            await sync();
+            const { auth } = await googleTasks.read();
+            return googleTasks.hasDriveScope(auth)
+                ? 'Google Tasks and Notes connected.'
+                : 'Google Tasks connected. Authorize Google Drive to enable Notes.';
+        } catch (error) {
+            return `Connected. Sync failed: ${error.message}`;
+        }
+    }
+
+    element('googleTasksSignIn').addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        let state;
+        try {
+            const bundled = await googleTasks.loadPackagedClient();
+            const redirectUri = bundled ? googleTasks.defaultRedirect : redirect.value.trim();
+            settingsStatus.textContent = 'Opening Google sign-in…';
+            render(await googleTasks.read());
+            const manualSecret = bundled ? '' : secret.value.trim();
+            const authorizationUrl = await googleTasks.withLock(() => googleTasks.begin(
+                bundled?.clientId || clientId.value.trim(), redirectUri, { sameBrowser: true }
+            ));
+            state = new URL(authorizationUrl).searchParams.get('state');
+            authUrl.value = '';
+            pasted.value = '';
+            setManualApprovalOpen(false);
+            settingsStatus.textContent = 'Finish approval in the Google tab. BroHome will connect automatically.';
+            const callback = await googleSignIn.approve(state);
+            settingsStatus.textContent = 'Google approval received. Completing the connection…';
+            settingsStatus.textContent = await googleTasks.withLock(() => completeConnection(callback, manualSecret));
+        } catch (error) {
+            settingsStatus.textContent = error.message;
+        } finally {
+            busy = false;
+            if (state) {
+                await googleSignIn.clear(state);
+                await googleTasks.withLock(() => googleTasks.cancelPending(state));
+            }
+            render(await googleTasks.read());
+        }
+    });
 
     element('googleTasksGenerate').addEventListener('click', () => run(settingsStatus, async () => {
         const bundled = await googleTasks.loadPackagedClient();
@@ -350,6 +406,7 @@
         const uri = bundled ? googleTasks.defaultRedirect : redirect.value.trim();
         authUrl.value = await googleTasks.begin(id, uri);
         pasted.value = '';
+        setManualApprovalOpen(true);
         return copyUrl();
     }));
     element('googleTasksCopy').addEventListener('click', async () => {
@@ -358,22 +415,14 @@
     element('googleTasksConnect').addEventListener('click', () => run(settingsStatus, async () => {
         const { pending } = await googleTasks.read();
         const manualSecret = clientId.value.trim() === pending?.clientId ? secret.value.trim() : '';
-        await googleTasks.connect(pasted.value, manualSecret);
-        pasted.value = '';
-        authUrl.value = '';
-        try {
-            await sync();
-            return 'Google Tasks connected.';
-        } catch (error) {
-            return `Connected. Sync failed: ${error.message}`;
-        }
+        return completeConnection(pasted.value, manualSecret);
     }));
     disconnect.addEventListener('click', () => run(settingsStatus, async () => {
         await googleTasks.disconnect();
         restoreSettings({});
         pasted.value = '';
         setComposerOpen(false, null, false);
-        return 'Google Tasks disconnected.';
+        return 'Google Tasks and Notes disconnected.';
     }));
 
     showMore.addEventListener('click', () => {

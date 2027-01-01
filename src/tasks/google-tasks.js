@@ -8,6 +8,10 @@ const googleTasks = (() => {
         sync: 'google_tasks_sync_status'
     };
     const defaultRedirect = 'http://127.0.0.1:8080';
+    const signIn = {
+        storageKey: 'brohome_google_sign_in',
+        messageType: 'brohome-google-sign-in'
+    };
     const defaultList = '@default';
     const driveScope = 'https://www.googleapis.com/auth/drive.file';
     const scope = 'https://www.googleapis.com/auth/tasks ' + driveScope;
@@ -69,7 +73,7 @@ const googleTasks = (() => {
             response_type: 'code',
             scope: pending.scope || scope,
             access_type: 'offline',
-            prompt: 'consent',
+            prompt: 'select_account consent',
             state: pending.state,
             code_challenge: pending.challenge,
             code_challenge_method: 'S256'
@@ -77,7 +81,7 @@ const googleTasks = (() => {
         return url.href;
     }
 
-    async function begin(clientId, redirectUri) {
+    async function begin(clientId, redirectUri, { sameBrowser = false } = {}) {
         if (!clientId) throw new Error('Enter your Google OAuth client ID.');
         const redirect = URL.parse(redirectUri);
         if (!redirect || !['https:', 'http:'].includes(redirect.protocol) ||
@@ -94,7 +98,8 @@ const googleTasks = (() => {
             state: base64url(crypto.getRandomValues(new Uint8Array(32))),
             redirectUri,
             scope,
-            clientId
+            clientId,
+            sameBrowser
         };
         await save({ [keys.pending]: pending });
         return authorizationUrl(pending);
@@ -178,6 +183,11 @@ const googleTasks = (() => {
         return chrome.storage.local.remove([...Object.values(keys), ...Object.values(notesKeys)]);
     }
 
+    async function cancelPending(state) {
+        const { pending } = await read();
+        if (state && pending?.state === state) await chrome.storage.local.remove(keys.pending);
+    }
+
     async function refresh(auth) {
         if (!auth.refreshToken) throw new Error('Reconnect Google Tasks to refresh access.');
         const refreshed = await requestToken(auth, {
@@ -253,7 +263,7 @@ const googleTasks = (() => {
     }
 
     return {
-        keys, notesKeys, hasDriveScope, authorizedRequest, markDriveScopeMissing, defaultRedirect, defaultList, loadPackagedClient, withLock, read, authorizationUrl, begin, connect, disconnect,
+        keys, notesKeys, signIn, hasDriveScope, authorizedRequest, markDriveScopeMissing, defaultRedirect, defaultList, loadPackagedClient, withLock, read, authorizationUrl, begin, connect, disconnect, cancelPending,
         fetchLists: () => fetchPages('/users/@me/lists', { maxResults: 100 }),
         fetchTasks: (listId) => fetchPages(taskPath(listId), { maxResults: 100, showCompleted: true, showHidden: true }),
         createTask: (listId, title, due) => request(taskPath(listId), 'POST', {

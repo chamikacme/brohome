@@ -16,6 +16,7 @@
     <h2>Google Tasks and Drive</h2>
     <p>If you connect Google, BroHome uses Google Tasks access to view task lists and create, edit, complete, or delete tasks you manage through the dashboard. It uses per-file Google Drive access to create, load, update, and trash BroHome's Markdown note files. Drive file metadata includes note titles, modification times, and short text previews.</p>
     <p>BroHome sends these requests directly from your browser to Google. It stores Google access and refresh tokens, task data, note metadata, and copies of opened notes in extension storage in your browser profile. This lets BroHome refresh the connection and display saved data while syncing. The extension has no BroHome-operated backend. It uses Google data to provide these features and does not sell it or use it for advertising.</p>
+    <p>During same-browser sign-in, BroHome checks the Google approval tab for the return address that matches the current sign-in attempt. The result is held temporarily in extension session storage until the dashboard completes the connection.</p>
     <p>BroHome's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
 
     <h2>Bookmarks and browser settings</h2>
